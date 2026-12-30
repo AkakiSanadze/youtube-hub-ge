@@ -215,3 +215,18 @@ test('rebrand to YouTube Hub leaves no old brand strings in user-facing files', 
     assert.doesNotMatch(src, /yt-kanalebi|ჩემი არხები/, `${f} still contains the old name`);
   }
 });
+
+test('settings expose account controls for Supabase auth and keep legacy sync', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  for (const id of [
+    'account-signed-out', 'account-signed-in', 'email-auth-form',
+    'auth-email', 'auth-password', 'auth-signin', 'auth-signup', 'auth-status',
+    'account-email', 'cloud-sync-now', 'cloud-status', 'sign-out', 'legacy-sync'
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(app, /from '\.\/cloud\.js'/);
+  assert.match(app, /ytk\.cloud/);
+  assert.match(app, /cloudSyncNow/);
+});

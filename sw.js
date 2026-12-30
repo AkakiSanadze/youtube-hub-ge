@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v30';
+const CACHE = 'ytk-v31';
 const SHELL = [
   '/',
   '/index.html',
@@ -9,6 +9,8 @@ const SHELL = [
   '/js/theme.js',
   '/js/store.js',
   '/js/helpers.js',
+  '/js/cloud.js',
+  '/js/cloud-config.js',
   '/js/app.js',
   '/favicon/icon.svg',
   '/favicon/favicon-32x32.png',

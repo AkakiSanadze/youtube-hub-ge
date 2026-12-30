@@ -177,3 +177,14 @@ export function restoreSeenState(state, snapshot) {
     c.unseenIds = [...prev.unseenIds];
   }
 }
+
+// ობიექტების შედარებისთვის მდგრადი სტრინგი: გასაღებების თანმიმდევრობას მნიშვნელობა არ აქვს
+// (jsonb-დან წამოსული ობიექტის გასაღებების რიგი განსხვავებულია).
+export function stableJson(value) {
+  if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
+  if (value && typeof value === 'object') {
+    return '{' + Object.keys(value).sort().map((k) => JSON.stringify(k) + ':' + stableJson(value[k])).join(',') + '}';
+  }
+  const out = JSON.stringify(value);
+  return out === undefined ? 'null' : out;
+}

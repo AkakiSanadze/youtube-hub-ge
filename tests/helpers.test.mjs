@@ -207,3 +207,13 @@ test('sortChannelsUnreadFirst floats unread channels by newest unread video and 
   // Original array is not mutated.
   assert.deepEqual(s.channels.map((c) => c.id), ['UC1', 'UC2', 'UC3', 'UC4']);
 });
+
+test('stableJson matches objects regardless of key order', () => {
+  assert.equal(
+    H.stableJson({ a: 1, b: { c: [1, { y: 2, x: 1 }] } }),
+    H.stableJson({ b: { c: [1, { x: 1, y: 2 }] }, a: 1 })
+  );
+  assert.notEqual(H.stableJson({ a: 1 }), H.stableJson({ a: 2 }));
+  assert.equal(H.stableJson([1, 2]), '[1,2]');
+  assert.equal(H.stableJson(undefined), 'null');
+});

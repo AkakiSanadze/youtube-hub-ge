@@ -1,5 +1,7 @@
 import * as S from './store.js';
 import * as H from './helpers.js';
+import * as C from './cloud.js';
+import { CLOUD } from './cloud-config.js';
 
 const $ = (sel) => document.querySelector(sel);
 const TTL = 10 * 60 * 1000;
@@ -17,6 +19,43 @@ let syncing = false;
 let lastAutoSync = 0;
 let syncTimer = null;
 let pendingSync = false;
+
+const CLOUD_STORE = 'ytk.cloud';
+let cloud = loadCloud();
+let cloudSyncing = false;
+let cloudTimer = null;
+let cloudPending = false;
+let cloudLastSync = 0;
+let authBusy = false;
+
+function loadCloud() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CLOUD_STORE) || 'null');
+    if (!raw || !raw.access_token || !raw.user || !raw.user.id) return null;
+    return raw;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveCloud() {
+  try { localStorage.setItem(CLOUD_STORE, JSON.stringify(cloud)); } catch (_) {}
+}
+
+function clearCloud() {
+  cloud = null;
+  try { localStorage.removeItem(CLOUD_STORE); } catch (_) {}
+  clearTimeout(cloudTimer);
+  cloudTimer = null;
+  cloudPending = false;
+}
+
+function applyAuthResult(data) {
+  cloud = C.toSession(data);
+  cloud.lastSyncAt = null;
+  saveCloud();
+  updateAccountUi();
+}
 
 function loadSync() {
   try {
@@ -924,6 +963,166 @@ function applyMerged(merged) {
   state.deletedSaved = merged.deletedSaved || {};
 }
 
+function updateAccountUi(override) {
+  const signedIn = !!cloud;
+  const out = $('#account-signed-out');
+  const inn = $('#account-signed-in');
+  const legacy = $('#legacy-sync');
+  if (out) out.hidden = signedIn;
+  if (inn) inn.hidden = !signedIn;
+  if (legacy) legacy.hidden = signedIn;
+  if (signedIn) {
+    const email = $('#account-email');
+    if (email) email.textContent = cloud.user.email || cloud.user.name || '';
+    const st = $('#cloud-status');
+    if (st) {
+      st.textContent = override || (cloud.lastSyncAt ? `სინქრონიზებულია · ${H.relTime(cloud.lastSyncAt)}` : 'ჯერ არ სინქრონიზულა');
+    }
+  } else if (override) {
+    const st = $('#auth-status');
+    if (st) st.textContent = override;
+  }
+}
+
+function cloudErrorText(error) {
+  const code = String((error && error.message) || '');
+  const name = String((error && error.name) || '');
+  if (code === 'UNAUTHORIZED') return 'სესია ამოიწურა — ხელახლა შედი';
+  if (code === 'SYNC_CONFLICT') return 'კონფლიქტი — სცადე ხელახლა';
+  if (name === 'TimeoutError' || name === 'AbortError' || code === 'Failed to fetch') return 'ინტერნეტმა დააგვიანა — სცადე ხელახლა';
+  return code ? `სინქრონიზაცია ვერ მოხდა (${code})` : 'სინქრონიზაცია ვერ მოხდა';
+}
+
+function authErrorText(error) {
+  const msg = String((error && error.message) || '');
+  if (/Invalid login credentials/i.test(msg)) return 'ელფოსტა ან პაროლი არასწორია';
+  if (/Email not confirmed/i.test(msg)) return 'ელფოსტა ჯერ არ დაგიმტკიცებია — გახსენი წერილის ლინკი';
+  if (/already registered|already been registered/i.test(msg)) return 'ეს ელფოსტა უკვე დარეგისტრირებულია — შედი';
+  if (/Password should be at least/i.test(msg)) return 'პაროლი ძალიან მოკლეა';
+  if (/rate limit|too many/i.test(msg)) return 'ძალიან ბევრი ცდა — ცოტა ხანში სცადე';
+  if (/Failed to fetch/i.test(msg)) return 'ინტერნეტმა დააგვიანა — სცადე ხელახლა';
+  return msg ? `შესვლა ვერ მოხდა (${msg})` : 'შესვლა ვერ მოხდა';
+}
+
+async function ensureCloudSession() {
+  if (!cloud) return null;
+  if (!C.sessionExpired(cloud)) return cloud;
+  const last = cloud.lastSyncAt || null;
+  try {
+    const data = await C.refreshSession(CLOUD, cloud.refresh_token);
+    cloud = C.toSession(data, cloud);
+    cloud.lastSyncAt = last;
+    saveCloud();
+    return cloud;
+  } catch (_) {
+    clearCloud();
+    updateAccountUi('სესია ამოიწურა — ხელახლა შედი');
+    return null;
+  }
+}
+
+async function cloudRequest(fn) {
+  try {
+    return await fn(cloud);
+  } catch (error) {
+    if (String(error && error.message) !== 'UNAUTHORIZED' || !cloud) throw error;
+    cloud = { ...cloud, expires_at: 0 };
+    const session = await ensureCloudSession();
+    if (!session) throw new Error('UNAUTHORIZED');
+    return fn(cloud);
+  }
+}
+
+async function cloudSyncNow({ silent = false } = {}) {
+  if (cloudSyncing) return;
+  if (!cloud) {
+    if (!silent) toast('ჯერ ანგარიშში არ ხარ შესული');
+    return;
+  }
+  cloudSyncing = true;
+  let dirty = false;
+  updateAccountUi('სინქრონდება…');
+  try {
+    const session = await ensureCloudSession();
+    if (!session) return;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const remote = await cloudRequest((s) => C.fetchState(CLOUD, s));
+      const merged = S.mergeStates(state, remote ? remote.state : null);
+      applyMerged(merged);
+      dirty = true;
+      const mergedJson = H.stableJson(syncPayload(merged));
+      if (!remote) {
+        const row = await cloudRequest((s) => C.insertState(CLOUD, s, syncPayload()));
+        if (!row) continue;
+      } else if (H.stableJson(remote.state) !== mergedJson) {
+        const row = await cloudRequest((s) => C.updateState(CLOUD, s, remote.rev, syncPayload()));
+        if (!row) continue;
+      }
+      cloud.lastSyncAt = new Date().toISOString();
+      saveCloud();
+      if (!S.save(state)) toast('მეხსიერება აივსო — წაშალე ძველი არხი ან გააკეთე ექსპორტი');
+      dirty = false;
+      render();
+      updateAccountUi();
+      if (!silent) toast('სინქრონიზებულია');
+      cloudLastSync = Date.now();
+      return;
+    }
+    throw new Error('SYNC_CONFLICT');
+  } catch (error) {
+    if (dirty) {
+      S.save(state);
+      render();
+    }
+    updateAccountUi(cloudErrorText(error));
+    if (!silent) toast(cloudErrorText(error));
+  } finally {
+    cloudSyncing = false;
+    if (cloudPending) {
+      cloudPending = false;
+      autoCloudSync();
+    }
+  }
+}
+
+function autoCloudSync() {
+  if (!cloud) return;
+  if (cloudSyncing) {
+    cloudPending = true;
+    return;
+  }
+  const wait = SYNC_MIN_GAP - (Date.now() - cloudLastSync);
+  if (wait > 0) {
+    if (!cloudTimer) {
+      cloudTimer = setTimeout(() => {
+        cloudTimer = null;
+        autoCloudSync();
+      }, wait);
+    }
+    return;
+  }
+  if (cloudTimer) {
+    clearTimeout(cloudTimer);
+    cloudTimer = null;
+  }
+  cloudLastSync = Date.now();
+  cloudSyncNow({ silent: true });
+}
+
+function flushCloudSync() {
+  if (!cloud) return;
+  if (cloudTimer) {
+    clearTimeout(cloudTimer);
+    cloudTimer = null;
+  }
+  if (cloudSyncing) {
+    cloudPending = true;
+    return;
+  }
+  cloudLastSync = 0;
+  autoCloudSync();
+}
+
 async function syncNow({ silent = false } = {}) {
   if (syncing) return;
   if (!syncCfg.key) {
@@ -979,6 +1178,7 @@ async function syncNow({ silent = false } = {}) {
 }
 
 function autoSync() {
+  if (cloud) { autoCloudSync(); return; }
   if (!syncCfg.key) return;
   if (syncing) {
     pendingSync = true;
@@ -1003,6 +1203,7 @@ function autoSync() {
 }
 
 function flushSync() {
+  if (cloud) { flushCloudSync(); return; }
   if (!syncCfg.key) return;
   if (syncTimer) {
     clearTimeout(syncTimer);
@@ -1415,6 +1616,7 @@ $('#settings-toggle').addEventListener('click', () => {
     panel.hidden = false;
     $('#settings-toggle').setAttribute('aria-expanded', 'true');
     updateSyncUi();
+    updateAccountUi();
     $('#settings-close').focus();
   } else {
     closePanel(true);
@@ -1455,6 +1657,81 @@ $('#sync-off').addEventListener('click', () => {
   $('#sync-key').value = '';
   updateSyncUi();
   toast('სინქრონიზაცია გამორთულია');
+});
+
+function readAuthForm() {
+  const email = $('#auth-email').value.trim();
+  const password = $('#auth-password').value;
+  if (!email || !password) {
+    updateAccountUi('შეავსე ელფოსტა და პაროლი');
+    return null;
+  }
+  return { email, password };
+}
+
+$('#email-auth-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (authBusy) return;
+  const form = readAuthForm();
+  if (!form) return;
+  authBusy = true;
+  updateAccountUi('შემოწმება…');
+  try {
+    const data = await C.signInWithPassword(CLOUD, form.email, form.password);
+    applyAuthResult(data);
+    $('#auth-password').value = '';
+    render();
+    updateAccountUi();
+    cloudSyncNow({ silent: true });
+    toast('შესული ხარ');
+  } catch (error) {
+    updateAccountUi(authErrorText(error));
+  } finally {
+    authBusy = false;
+  }
+});
+
+$('#auth-signup').addEventListener('click', async () => {
+  if (authBusy) return;
+  const form = readAuthForm();
+  if (!form) return;
+  authBusy = true;
+  updateAccountUi('იქმნება…');
+  try {
+    const data = await C.signUpWithPassword(CLOUD, form.email, form.password);
+    if (data.access_token) {
+      applyAuthResult(data);
+      $('#auth-password').value = '';
+      render();
+      updateAccountUi();
+      cloudSyncNow({ silent: true });
+      toast('რეგისტრაცია დასრულდა');
+    } else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      updateAccountUi('ეს ელფოსტა უკვე დარეგისტრირებულია — შედი');
+    } else {
+      updateAccountUi('დამადასტურებელი წერილი გაიგზავნა — გახსენი ლინკი და შემდეგ შედი');
+    }
+  } catch (error) {
+    updateAccountUi(authErrorText(error));
+  } finally {
+    authBusy = false;
+  }
+});
+
+$('#cloud-sync-now').addEventListener('click', () => cloudSyncNow());
+
+$('#sign-out').addEventListener('click', async () => {
+  if (authBusy) return;
+  authBusy = true;
+  try {
+    if (cloud) await C.signOut(CLOUD, cloud.access_token);
+  } catch (_) {}
+  clearCloud();
+  updateAccountUi();
+  updateSyncUi();
+  toast('გასული ხარ');
+  authBusy = false;
+  if (syncCfg.key) autoSync();
 });
 
 document.addEventListener('click', (event) => {
@@ -1579,5 +1856,7 @@ if ('serviceWorker' in navigator) {
 
 render();
 updateSyncUi();
-if (syncCfg.key) setTimeout(() => syncNow({ silent: true }), 1200);
+updateAccountUi();
+if (cloud) setTimeout(() => cloudSyncNow({ silent: true }), 1200);
+else if (syncCfg.key) setTimeout(() => syncNow({ silent: true }), 1200);
 refresh(false);

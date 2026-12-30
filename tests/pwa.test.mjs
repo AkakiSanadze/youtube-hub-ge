@@ -108,11 +108,17 @@ test('service worker precaches every local asset index.html references', () => {
   assert.equal(missing.length, 0, `not precached by sw.js: ${missing.join(', ')}`);
 });
 
-test('service worker cache name is ytk-v30 and ignores search params offline', () => {
+test('service worker cache name is ytk-v31 and ignores search params offline', () => {
   const sw = read('sw.js');
   const m = sw.match(/^const CACHE = '([^']+)';$/m);
-  assert.equal(m && m[1], 'ytk-v30');
+  assert.equal(m && m[1], 'ytk-v31');
   assert.match(sw, /caches\.match\(event\.request,\s*\{\s*ignoreSearch:\s*true\s*\}\)/);
+});
+
+test('service worker precaches the cloud client modules', () => {
+  const sw = read('sw.js');
+  assert.match(sw, /'\/js\/cloud\.js'/);
+  assert.match(sw, /'\/js\/cloud-config\.js'/);
 });
 
 test('style.css disables browser chrome on touch devices', () => {
@@ -135,4 +141,12 @@ test('Content-Security-Policy allows the YouTube embed frame', () => {
     .find((h) => h.key === 'Content-Security-Policy');
   assert.ok(policy, 'CSP header missing');
   assert.match(policy.value, /frame-src [^;]*https:\/\/www\.youtube-nocookie\.com/);
+});
+
+test('Content-Security-Policy allows Supabase API calls', () => {
+  const v = JSON.parse(read('vercel.json'));
+  const policy = v.headers
+    .flatMap((h) => h.headers || [])
+    .find((h) => h.key === 'Content-Security-Policy');
+  assert.match(policy.value, /connect-src [^;]*https:\/\/[a-z]{20}\.supabase\.co/);
 });
