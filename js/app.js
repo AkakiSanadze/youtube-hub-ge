@@ -1040,6 +1040,7 @@ function authErrorText(error) {
   if (/already registered|already been registered/i.test(msg)) return 'ეს ელფოსტა უკვე დარეგისტრირებულია — შედი';
   if (/Password should be at least/i.test(msg)) return 'პაროლი ძალიან მოკლეა';
   if (/rate limit|too many/i.test(msg)) return 'ძალიან ბევრი ცდა — ცოტა ხანში სცადე';
+  if (/only request this after|For security purposes/i.test(msg)) return 'ცოტა ხანში სცადე — ერთწუთიანი ლიმიტია';
   if (/Failed to fetch/i.test(msg)) return 'ინტერნეტმა დააგვიანა — სცადე ხელახლა';
   return msg ? `შესვლა ვერ მოხდა (${msg})` : 'შესვლა ვერ მოხდა';
 }
