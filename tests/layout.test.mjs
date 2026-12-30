@@ -188,7 +188,11 @@ test('channel rail has a collapse toggle and a mobile opening control', () => {
   assert.match(css, /\.layout\.is-rail-closed\{/);
   assert.match(css, /\.layout\.is-rail-closed \.rail\{display:none\}/);
   const railHead = html.match(/<div class="rail-head">[\s\S]*?<div class="rail-search"/)[0];
-  assert.ok(railHead.indexOf('id="rail-close"') > railHead.indexOf('id="manage-channels"'), 'rail close X must sit after მართვა/count, at the far right');
+  const posTitle = railHead.indexOf('class="rail-title"');
+  const posCount = railHead.indexOf('id="chan-count"');
+  const posManage = railHead.indexOf('id="manage-channels"');
+  const posClose = railHead.indexOf('id="rail-close"');
+  assert.ok(posTitle < posCount && posCount < posManage && posManage < posClose, 'rail header order must be: არხები → count → მართვა → X');
 });
 
 test('brand header returns to the unfiltered all-videos feed', () => {

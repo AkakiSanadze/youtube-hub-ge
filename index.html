@@ -16,10 +16,10 @@
 <link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/noto-sans-georgian-georgian.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/tokens.css?v=32">
-<link rel="stylesheet" href="css/style.css?v=32">
-<script src="js/theme.js?v=32" defer></script>
-<script type="module" src="js/app.js?v=32"></script>
+<link rel="stylesheet" href="css/tokens.css?v=33">
+<link rel="stylesheet" href="css/style.css?v=33">
+<script src="js/theme.js?v=33" defer></script>
+<script type="module" src="js/app.js?v=33"></script>
 </head>
 <body>
 <a class="skip" href="#feed">შიგთავსზე გადასვლა</a>
@@ -68,10 +68,12 @@
 <div class="layout">
   <aside class="rail" id="channel-rail" aria-label="არხები">
     <div class="rail-head">
-      <h2 class="rail-title">არხები</h2>
+      <div class="rail-head-title">
+        <h2 class="rail-title">არხები</h2>
+        <span class="rail-count"><span id="chan-count">0</span></span>
+      </div>
       <div class="rail-head-actions">
         <button id="manage-channels" class="btn tiny manage-btn" type="button" aria-pressed="false">მართვა</button>
-        <span class="rail-count"><span id="chan-count">0</span></span>
         <button id="rail-close" class="btn icon rail-close" type="button" aria-label="არხების დახურვა" title="არხების დახურვა">
           <svg class="icon icon-sm" aria-hidden="true"><use href="#i-x"></use></svg>
         </button>
