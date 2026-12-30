@@ -95,7 +95,7 @@ test('inline player dialog and card media badges exist', () => {
   const html = read('index.html');
   const app = read('js/app.js');
   const css = read('css/style.css');
-  for (const id of ['player-dialog', 'player-frame', 'player-title', 'player-channel', 'player-open', 'player-close']) {
+  for (const id of ['player-dialog', 'player-frame', 'player-title', 'player-channel', 'player-open', 'player-close', 'player-seen']) {
     assert.match(html, new RegExp(`id="${id}"`));
   }
   assert.match(html, /id="i-play"/);
@@ -109,6 +109,8 @@ test('inline player dialog and card media badges exist', () => {
   assert.match(css, /\.badge-short\{/);
   assert.match(css, /\.dialog\.player\{/);
   assert.match(css, /\.player-frame-wrap iframe\{/);
+  assert.match(app, /syncPlayerSeen/);
+  assert.match(css, /\.player-seen\[aria-pressed="true"\]\{/);
 });
 
 test('settings expose sync controls wired to /api/sync', () => {

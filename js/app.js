@@ -383,6 +383,7 @@ function openDialog(dialog) {
 }
 function stopPlayerFrame() {
   activePlayerUrl = '';
+  activePlayer = null;
   const frame = $('#player-frame');
   const current = frame && frame.getAttribute('src');
   if (current && current !== 'about:blank') frame.src = 'about:blank';
@@ -417,16 +418,34 @@ $('#rail-close').addEventListener('click', () => {
   $('#rail-toggle').focus({ preventScroll: true });
 });
 let activePlayerUrl = '';
+let activePlayer = null;
 function openPlayer(channel, video) {
   const safeId = encodeURIComponent(video.id);
   activePlayerUrl = `https://www.youtube.com/watch?v=${safeId}`;
+  activePlayer = { channel, video };
   playerDialog.classList.toggle('is-short', !!video.short);
   $('#player-title').textContent = video.title;
   $('#player-channel').textContent = channel.title;
   $('#player-open').href = activePlayerUrl;
   $('#player-frame').src = `https://www.youtube-nocookie.com/embed/${safeId}?autoplay=1&rel=0`;
   openDialog(playerDialog);
+  syncPlayerSeen();
   requestAnimationFrame(() => $('#player-close').focus());
+}
+function syncPlayerSeen() {
+  const btn = $('#player-seen');
+  if (!btn) return;
+  if (!activePlayer) { btn.hidden = true; return; }
+  const tracked = state.channels.find((c) => c.id === activePlayer.channel.id);
+  const savedEntry = (state.saved || []).find((s) => s.videoId === activePlayer.video.id && s.channelId === activePlayer.channel.id);
+  const live = !!tracked && ((state.videos[tracked.id] || []).some((v) => v.id === activePlayer.video.id) || !!savedEntry);
+  const isNew = tracked ? S.isNew(tracked, activePlayer.video) : false;
+  btn.hidden = false;
+  btn.disabled = !live;
+  btn.textContent = isNew ? 'ვნახე' : '✓ ნანახია';
+  btn.setAttribute('aria-pressed', String(!isNew));
+  btn.title = !live ? 'ვიდეო არხის მიმდინარე სიაში აღარ არის' : isNew ? 'ნანახად მონიშვნა' : 'ნანახიდან მოხსნა';
+  btn.setAttribute('aria-label', `${isNew ? 'ნანახად მონიშნე' : 'ნანახიდან მოხსენი'}: ${activePlayer.video.title}`);
 }
 function closeDialog(dialog) {
   if (!dialog || !dialog.open) return;
@@ -814,6 +833,7 @@ function render(resetPaging = false) {
     : (current ? current.title : 'ყველა არხი');
   const refreshed = state.settings.lastRefreshAt ? H.relTime(state.settings.lastRefreshAt) : '';
   $('#last-refresh').textContent = refreshed ? `განახლდა ${refreshed}` : 'ჯერ არ განახლებულა';
+  syncPlayerSeen();
   const isList = (state.settings.layout || 'grid') === 'list';
   const layoutLabel = isList ? 'ბადის ხედი' : 'სიის ხედი';
   const layoutIcon = isList ? '#i-grid' : '#i-list';
@@ -1260,6 +1280,16 @@ function markAllSeen() {
   });
 }
 
+$('#player-seen').addEventListener('click', () => {
+  if (!activePlayer) return;
+  const changed = S.toggleSeen(state, activePlayer.channel.id, activePlayer.video.id);
+  if (!changed) {
+    toast('ვიდეო ვეღარ მოინიშნა — არხის მიმდინარე სიაში აღარ არის');
+    return;
+  }
+  persistSoon();
+  render();
+});
 $('#player-copy').addEventListener('click', async () => {
   if (!activePlayerUrl) return;
   try {
