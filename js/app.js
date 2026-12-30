@@ -387,6 +387,35 @@ function stopPlayerFrame() {
   const current = frame && frame.getAttribute('src');
   if (current && current !== 'about:blank') frame.src = 'about:blank';
 }
+const railQuery = window.matchMedia('(min-width: 981px)');
+function syncRailUi() {
+  const desktop = railQuery.matches;
+  const collapsed = !!state.settings.railCollapsed;
+  $('.layout').classList.toggle('is-rail-closed', desktop && collapsed);
+  const btn = $('#rail-toggle');
+  if (!btn) return;
+  const expanded = desktop ? !collapsed : channelDialog.open;
+  const label = desktop
+    ? (collapsed ? 'არხების ჩვენება' : 'არხების დამალვა')
+    : (channelDialog.open ? 'არხების დახურვა' : 'არხების გახსნა');
+  btn.setAttribute('aria-expanded', String(expanded));
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+}
+function setRailCollapsed(value) {
+  state.settings.railCollapsed = !!value;
+  persistSoon();
+  syncRailUi();
+}
+$('#rail-toggle').addEventListener('click', () => {
+  if (railQuery.matches) setRailCollapsed(!state.settings.railCollapsed);
+  else if (channelDialog.open) closeDialog(channelDialog);
+  else openChannelDialog();
+});
+$('#rail-close').addEventListener('click', () => {
+  setRailCollapsed(true);
+  $('#rail-toggle').focus({ preventScroll: true });
+});
 let activePlayerUrl = '';
 function openPlayer(channel, video) {
   const safeId = encodeURIComponent(video.id);
@@ -409,6 +438,7 @@ function closeDialog(dialog) {
       managingChannels = false;
       syncManageMode();
     }
+    syncRailUi();
   }
   if (dialog === groupDialog) groupTargetId = null;
   if (dialog === playerDialog) stopPlayerFrame();
@@ -425,6 +455,7 @@ function openChannelDialog() {
   setChannelQuery('');
   openDialog(channelDialog);
   $('#channel-picker-btn').setAttribute('aria-expanded', 'true');
+  syncRailUi();
   requestAnimationFrame(syncChannelFades);
 }
 
@@ -730,6 +761,7 @@ function captureFocus() {
 function render(resetPaging = false) {
   const focusTarget = captureFocus();
   renderChannels();
+  syncRailUi();
   renderVideos(resetPaging);
   const totalUnread = S.unread(state);
   const scopeUnread = S.unread(state, state.settings.channel);
@@ -1157,7 +1189,7 @@ $('#group-form').addEventListener('submit', (event) => {
 document.querySelectorAll('.channel-list').forEach((list) => {
   list.addEventListener('scroll', syncChannelFades, { passive: true });
 });
-addEventListener('resize', syncChannelFades);
+addEventListener('resize', () => { syncChannelFades(); syncRailUi(); });
 
 for (const dialog of [addDialog, channelDialog, groupDialog, playerDialog]) {
   if (!dialog) continue;
@@ -1175,6 +1207,7 @@ channelDialog.addEventListener('close', () => {
     managingChannels = false;
     renderChannels();
   }
+  syncRailUi();
 });
 groupDialog.addEventListener('close', () => { groupTargetId = null; });
 playerDialog.addEventListener('close', stopPlayerFrame);

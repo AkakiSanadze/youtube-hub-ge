@@ -173,3 +173,16 @@ test('layout toggle, conditional hero, channel monograms, player copy and sheet 
   assert.match(css, /\.grid\.has-hero \.card:first-child\{/);
   assert.match(css, /\.channel-monogram\{/);
 });
+
+test('channel rail has a collapse toggle and a mobile opening control', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  for (const id of ['rail-toggle', 'rail-close', 'channel-rail', 'i-sidebar']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(app, /railCollapsed/);
+  assert.match(app, /syncRailUi/);
+  assert.match(css, /\.layout\.is-rail-closed\{/);
+  assert.match(css, /\.layout\.is-rail-closed \.rail\{display:none\}/);
+});

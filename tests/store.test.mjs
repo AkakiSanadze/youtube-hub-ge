@@ -361,3 +361,9 @@ test('settings.layout normalizes to grid or list', () => {
   assert.equal(S.importState({ channels: [], settings: { layout: 'list' } }).settings.layout, 'list');
   assert.equal(S.importState({ channels: [], settings: { layout: 'weird' } }).settings.layout, 'grid');
 });
+
+test('settings.railCollapsed defaults to false and normalizes to boolean', () => {
+  assert.equal(S.load().settings.railCollapsed, false);
+  assert.equal(S.importState({ channels: [], settings: { railCollapsed: true } }).settings.railCollapsed, true);
+  assert.equal(S.importState({ channels: [], settings: { railCollapsed: 0 } }).settings.railCollapsed, false);
+});

@@ -67,6 +67,10 @@ button,input{font:inherit}
   max-width:var(--content-max);margin:0 auto;padding:var(--s5);
   display:grid;grid-template-columns:var(--rail-w) minmax(0,1fr);gap:var(--s6);align-items:start;
 }
+.layout.is-rail-closed{grid-template-columns:minmax(0,1fr)}
+.layout.is-rail-closed .rail{display:none}
+.rail-toggle[aria-expanded="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text)}
+.rail-close{min-width:44px;padding:0}
 .rail{
   position:sticky;top:calc(var(--header-h) + env(safe-area-inset-top,0px) + var(--s5));
   max-height:calc(100dvh - var(--header-h) - env(safe-area-inset-top,0px) - 48px);

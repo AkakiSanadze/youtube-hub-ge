@@ -26,7 +26,7 @@ function safeThumbUrl(rawThumb, id) {
   }
 }
 
-const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null, view: 'feed', layout: 'grid' });
+const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null, view: 'feed', layout: 'grid', railCollapsed: false });
 
 const blank = () => ({
   v: 1,
@@ -211,7 +211,8 @@ function normalizeSettings(raw, channels) {
     q: typeof r.q === 'string' ? r.q : '',
     lastRefreshAt,
     view: r.view === 'saved' ? 'saved' : 'feed',
-    layout: r.layout === 'list' ? 'list' : 'grid'
+    layout: r.layout === 'list' ? 'list' : 'grid',
+    railCollapsed: !!r.railCollapsed
   };
   if (settings.channel !== 'all' && !channels.some((c) => c.id === settings.channel)) settings.channel = 'all';
   return settings;
