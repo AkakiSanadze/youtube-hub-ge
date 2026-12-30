@@ -195,7 +195,8 @@ export function snapshotSeenState(state, ids) {
       id: c.id,
       lastSeenAt: c.lastSeenAt,
       seenIds: [...(c.seenIds || [])],
-      unseenIds: [...(c.unseenIds || [])]
+      unseenIds: [...(c.unseenIds || [])],
+      overrideAt: { ...(c.overrideAt && typeof c.overrideAt === 'object' ? c.overrideAt : {}) }
     }));
 }
 
@@ -207,6 +208,7 @@ export function restoreSeenState(state, snapshot) {
     c.lastSeenAt = prev.lastSeenAt;
     c.seenIds = [...prev.seenIds];
     c.unseenIds = [...prev.unseenIds];
+    c.overrideAt = { ...(prev.overrideAt && typeof prev.overrideAt === 'object' ? prev.overrideAt : {}) };
   }
 }
 

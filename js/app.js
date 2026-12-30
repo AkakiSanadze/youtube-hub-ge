@@ -56,6 +56,8 @@ function applyAuthResult(data) {
   cloud = C.toSession(data);
   cloud.lastSyncAt = null;
   saveCloud();
+  const st = $('#auth-status');
+  if (st) st.textContent = '';
   updateAccountUi();
 }
 
@@ -187,7 +189,7 @@ function syncManageMode() {
     btn.setAttribute('aria-pressed', String(managingChannels));
     btn.textContent = managingChannels ? 'მზადაა' : 'მართვა';
   }
-  for (const btn of document.querySelectorAll('.chan-seg-btn')) {
+  for (const btn of document.querySelectorAll('.chan-seg-btn, .chan-sort-btn')) {
     btn.disabled = managingChannels;
   }
 }
@@ -632,7 +634,8 @@ function hasHeroCard() {
   return (state.settings.view || 'feed') === 'feed'
     && (state.settings.layout || 'grid') === 'grid'
     && state.settings.channel === 'all'
-    && !state.settings.q.trim();
+    && !state.settings.q.trim()
+    && !videoFiltersActive();
 }
 
 function buildCard(channel, video, index) {
@@ -975,6 +978,16 @@ function applyMerged(merged) {
   state.saved = merged.saved;
   state.deletedChannels = merged.deletedChannels || {};
   state.deletedSaved = merged.deletedSaved || {};
+  if (merged.settings) state.settings = merged.settings;
+}
+
+function refreshMissingVideos() {
+  const missing = new Set(
+    state.channels
+      .filter((c) => !(state.videos[c.id] && state.videos[c.id].length))
+      .map((c) => c.id)
+  );
+  if (missing.size) refresh(true, missing);
 }
 
 function updateAccountUi(override) {
@@ -1005,12 +1018,18 @@ function updateAccountUi(override) {
   }
 }
 
+function isTransientNetworkError(error) {
+  const name = String((error && error.name) || '');
+  const code = String((error && error.message) || '');
+  return name === 'TimeoutError' || name === 'AbortError' || name === 'TypeError'
+    || /Failed to fetch|fetch failed|NetworkError/i.test(code);
+}
+
 function cloudErrorText(error) {
   const code = String((error && error.message) || '');
-  const name = String((error && error.name) || '');
   if (code === 'UNAUTHORIZED') return 'სესია ამოიწურა — ხელახლა შედი';
   if (code === 'SYNC_CONFLICT') return 'კონფლიქტი — სცადე ხელახლა';
-  if (name === 'TimeoutError' || name === 'AbortError' || code === 'Failed to fetch') return 'ინტერნეტმა დააგვიანა — სცადე ხელახლა';
+  if (isTransientNetworkError(error)) return 'ინტერნეტმა დააგვიანა — სცადე ხელახლა';
   return code ? `სინქრონიზაცია ვერ მოხდა (${code})` : 'სინქრონიზაცია ვერ მოხდა';
 }
 
@@ -1035,7 +1054,9 @@ async function ensureCloudSession() {
     cloud.lastSyncAt = last;
     saveCloud();
     return cloud;
-  } catch (_) {
+  } catch (error) {
+    // ქსელის დროებითი გათიშვა სესიას არ უნდა შლიდეს — refresh token კვლავ ვარგისია.
+    if (isTransientNetworkError(error)) throw error;
     clearCloud();
     updateAccountUi('სესია ამოიწურა — ხელახლა შედი');
     return null;
@@ -1087,6 +1108,7 @@ async function cloudSyncNow({ silent = false } = {}) {
       updateAccountUi();
       if (!silent) toast('სინქრონიზებულია');
       cloudLastSync = Date.now();
+      refreshMissingVideos();
       return;
     }
     throw new Error('SYNC_CONFLICT');
@@ -1159,8 +1181,8 @@ async function syncNow({ silent = false } = {}) {
       if (got.status === 401) throw new Error('UNAUTHORIZED');
       if (got.status !== 200) throw new Error(httpErrorCode(got));
       const merged = S.mergeStates(state, got.data.state);
-      const mergedJson = JSON.stringify(syncPayload(merged));
-      const remoteJson = got.data.state === null ? null : JSON.stringify(got.data.state);
+      const mergedJson = H.stableJson(syncPayload(merged));
+      const remoteJson = got.data.state === null ? null : H.stableJson(got.data.state);
       applyMerged(merged);
       dirty = true;
       if (remoteJson !== mergedJson) {
@@ -1179,6 +1201,7 @@ async function syncNow({ silent = false } = {}) {
       updateSyncUi();
       if (!silent) toast('სინქრონიზებულია');
       lastAutoSync = Date.now();
+      refreshMissingVideos();
       return;
     }
     throw new Error('SYNC_CONFLICT');
@@ -1266,7 +1289,9 @@ async function addChannel(raw) {
     closeDialog(addDialog);
     toast(`დამატებულია: ${data.channel.title || data.channel.id}`);
   } catch (error) {
-    const reason = error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'UPSTREAM_TIMEOUT' : error.message;
+    const reason = error && (error.name === 'TimeoutError' || error.name === 'AbortError')
+      ? 'UPSTREAM_TIMEOUT'
+      : isTransientNetworkError(error) ? 'NETWORK' : (error && error.message) || '';
     const map = {
       CHANNEL_NOT_FOUND: 'არხი ვერ მოიძებნა — შეამოწმე ლინკი.',
       BAD_HOST: 'მხოლოდ youtube.com ლინკები.',
@@ -1274,11 +1299,12 @@ async function addChannel(raw) {
       BAD_URL: 'ლინკი არასწორია.',
       EMPTY: 'ჩასვი არხის ლინკი.',
       REQUEST_FAILED: 'სერვერმა ვერ უპასუხა — სცადე ხელახლა.',
+      NETWORK: 'ინტერნეტთან კავშირი ვერ დამყარდა — სცადე ხელახლა.',
       UPSTREAM_TIMEOUT: 'YouTube-მა დააგვიანა — სცადე ხელახლა.',
       FEED_INVALID: 'არხის ფიდი დროებით მიუწვდომელია.',
       FEED_FAILED: 'YouTube-ის ფიდ-სერვერი დროებით ავარიულია — სცადე რამდენიმე წუთში.'
     };
-    setAddError(map[reason] || `დამატება ვერ მოხდა (${reason}).`);
+    setAddError(map[reason] || (reason ? `დამატება ვერ მოხდა (${reason}).` : 'დამატება ვერ მოხდა — სცადე ხელახლა.'));
   } finally {
     adding = false;
     input.disabled = false;

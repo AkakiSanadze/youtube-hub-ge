@@ -215,6 +215,21 @@ test('save reports failure instead of throwing', () => {
   assert.equal(S.save(S.load()), true);
 });
 
+test('duplicate channel ids are deduped on load and import', () => {
+  localStorage.setItem('ytk.v1', JSON.stringify({
+    v: 1,
+    channels: [{ id: 'UC1', title: 'A' }, { id: 'UC1', title: 'B' }],
+    videos: {}
+  }));
+  const loaded = S.load();
+  assert.equal(loaded.channels.length, 1);
+  assert.equal(loaded.channels[0].title, 'A');
+  localStorage.removeItem('ytk.v1');
+  const imp = S.importState({ channels: [{ id: 'UC2', title: 'X' }, { id: 'UC2', title: 'Y' }] });
+  assert.equal(imp.channels.length, 1);
+  assert.equal(imp.channels[0].title, 'X');
+});
+
 test('load survives corrupted storage', () => {
   localStorage.setItem('ytk.v1', '{not json');
   const s = S.load();

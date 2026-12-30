@@ -263,11 +263,26 @@ test('api/sync accepts a compact state without the videos cache', async () => {
     assert.equal(r.status, 200);
     const back = await runSync(keyed('GET'), gh.fetchImpl);
     assert.deepEqual(back.json.state, compact);
-    assert.equal(gh.store.calls.some((c) => c.url.includes('debug.json')), false);
   } finally { clearEnv(); }
 });
 
-test('api/sync returns 413 for oversized UTF-8 stream and does not write debug.json on 401', async () => {
+test('api/sync recovers from a corrupt state file instead of failing permanently', async () => {
+  setEnv();
+  try {
+    const corrupt = Buffer.from([0x1f, 0x8b, 0x00, 0x00, 0x00]).toString('base64');
+    const fetchImpl = async (url, opts = {}) => {
+      if ((opts.method || 'GET') === 'GET') {
+        return { ok: true, status: 200, json: async () => ({ content: corrupt, sha: 'bad-sha' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    };
+    const r = await runSync(keyed('GET'), fetchImpl);
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.json, { rev: 0, state: null });
+  } finally { clearEnv(); }
+});
+
+test('api/sync returns 413 for oversized UTF-8 stream and does not call GitHub on 401', async () => {
   setEnv();
   try {
     const gh = makeGithub(null);

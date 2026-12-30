@@ -70,7 +70,7 @@ node tests/api.smoke.js     # ცოცხალი პროქსის შე
   "saved": [{ "channelId": "UC…", "channelTitle": "…", "videoId": "…", "title": "…", "published": "ISO", "views": 0, "thumb": "…", "duration": 319, "short": false, "savedAt": "ISO" }],
   "deletedChannels": { "UC…": "ISO" },
   "deletedSaved": { "videoId": "ISO" },
-  "settings": { "onlyNew": false, "channel": "all", "q": "", "lastRefreshAt": "ISO|null", "view": "feed", "layout": "grid", "railCollapsed": false }
+  "settings": { "onlyNew": false, "channel": "all", "q": "", "lastRefreshAt": "ISO|null", "view": "feed", "layout": "grid", "railCollapsed": false, "kind": "all", "dur": "any", "sort": "new" }
 }
 ```
 

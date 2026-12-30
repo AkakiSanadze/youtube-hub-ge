@@ -161,6 +161,23 @@ test('snapshotSeenState and restoreSeenState cleanly undo markChannelSeen', () =
   assert.equal(S.isNew(s.channels[0], s.videos.UC1[1]), true);
 });
 
+test('snapshotSeenState and restoreSeenState preserve per-video override timestamps', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [
+    { id: 'v1', published: '2026-12-01T00:00:00Z' },
+    { id: 'v2', published: '2026-12-05T00:00:00Z' }
+  ]);
+  S.toggleSeen(s, 'UC1', 'v2', '2026-12-06T00:00:00Z');
+  const before = { ...s.channels[0].overrideAt };
+  assert.equal(before.v2, '2026-12-06T00:00:00.000Z');
+  const snap = H.snapshotSeenState(s, ['UC1']);
+  S.markChannelSeen(s, 'UC1', '2026-12-10T00:00:00Z');
+  assert.deepEqual(s.channels[0].overrideAt, {});
+  H.restoreSeenState(s, snap);
+  assert.deepEqual(s.channels[0].overrideAt, before);
+});
+
 test('timeoutSignal uses AbortSignal.timeout when the browser has it', () => {
   const sig = H.timeoutSignal(5000);
   assert.ok(sig instanceof AbortSignal);

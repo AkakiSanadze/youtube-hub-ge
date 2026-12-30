@@ -176,6 +176,19 @@ function normalizeSaved(raw) {
   return out;
 }
 
+function normalizeChannels(raw) {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of raw) {
+    const clean = normalizeChannel(item);
+    if (!clean || seen.has(clean.id)) continue;
+    seen.add(clean.id);
+    out.push(clean);
+  }
+  return out;
+}
+
 function normalizeVideos(raw, channels) {
   const out = {};
   if (!raw || typeof raw !== 'object') return out;
@@ -236,7 +249,7 @@ export function load() {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!raw || raw.v !== 1) return blank();
-    const channels = Array.isArray(raw.channels) ? raw.channels.map(normalizeChannel).filter(Boolean) : [];
+    const channels = normalizeChannels(raw.channels);
     const videos = normalizeVideos(raw.videos, channels);
     const saved = normalizeSaved(raw.saved);
     pruneOverrides(channels, videos, saved);
@@ -256,7 +269,7 @@ export function load() {
 
 export function importState(raw, baseSettings, opts = {}) {
   const skipPrune = !!(opts && opts.skipPrune);
-  const channels = Array.isArray(raw && raw.channels) ? raw.channels.map(normalizeChannel).filter(Boolean) : [];
+  const channels = normalizeChannels(raw && raw.channels);
   const videos = normalizeVideos(raw && raw.videos, channels);
   const saved = normalizeSaved(raw && raw.saved);
   if (!skipPrune) pruneOverrides(channels, videos, saved);

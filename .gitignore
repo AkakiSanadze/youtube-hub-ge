@@ -3,4 +3,3 @@ node_modules/
 concepts/
 .DS_Store
 .env*
-.vercel
