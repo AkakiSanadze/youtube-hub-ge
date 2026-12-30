@@ -16,10 +16,11 @@
 <link rel="icon" href="favicon/favicon-32x32.png" sizes="32x32">
 <link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
 <link rel="preload" href="assets/fonts/noto-sans-georgian-georgian.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="css/tokens.css?v=34">
-<link rel="stylesheet" href="css/style.css?v=34">
-<script src="js/theme.js?v=34" defer></script>
-<script type="module" src="js/app.js?v=34"></script>
+<link rel="preload" href="assets/fonts/noto-sans-georgian-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/tokens.css?v=35">
+<link rel="stylesheet" href="css/style.css?v=35">
+<script src="js/theme.js?v=35" defer></script>
+<script type="module" src="js/app.js?v=35"></script>
 </head>
 <body>
 <a class="skip" href="#feed">შიგთავსზე გადასვლა</a>
@@ -353,6 +354,7 @@
         <button id="auth-signup" class="btn tiny" type="button">რეგისტრაცია</button>
       </div>
     </form>
+    <button id="forgot-password" class="btn tiny link-btn" type="button">დაგავიწყდა პაროლი?</button>
     <p id="auth-status" class="muted" role="status" aria-live="polite"></p>
   </div>
   <div id="account-signed-in" hidden>
@@ -362,6 +364,16 @@
       <button id="sign-out" class="btn tiny danger" type="button">გასვლა</button>
     </div>
     <p id="cloud-status" class="muted" role="status" aria-live="polite">ჯერ არ სინქრონიზულა</p>
+  </div>
+  <div id="account-recovery" hidden>
+    <form id="password-reset-form" class="auth-form" novalidate>
+      <label class="sr" for="new-password">ახალი პაროლი</label>
+      <input id="new-password" type="password" autocomplete="new-password" placeholder="ახალი პაროლი (მინ. 8 სიმბოლო)">
+      <div class="sync-row">
+        <button id="set-password" class="btn tiny solid" type="submit">პაროლის შეცვლა</button>
+      </div>
+    </form>
+    <p id="recovery-status" class="muted" role="status" aria-live="polite"></p>
   </div>
   <div id="legacy-sync">
     <h3 class="panel-sub">სინქრონიზაცია</h3>

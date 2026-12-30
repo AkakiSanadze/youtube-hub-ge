@@ -28,6 +28,7 @@ let cloudTimer = null;
 let cloudPending = false;
 let cloudLastSync = 0;
 let authBusy = false;
+let recoveryOpen = false;
 
 function loadCloud() {
   try {
@@ -981,9 +982,16 @@ function updateAccountUi(override) {
   const out = $('#account-signed-out');
   const inn = $('#account-signed-in');
   const legacy = $('#legacy-sync');
-  if (out) out.hidden = signedIn;
-  if (inn) inn.hidden = !signedIn;
-  if (legacy) legacy.hidden = signedIn;
+  const rec = $('#account-recovery');
+  if (rec) rec.hidden = !recoveryOpen;
+  if (out) out.hidden = signedIn || recoveryOpen;
+  if (inn) inn.hidden = !signedIn || recoveryOpen;
+  if (legacy) legacy.hidden = signedIn || recoveryOpen;
+  if (recoveryOpen) {
+    const st = $('#recovery-status');
+    if (st && override) st.textContent = override;
+    return;
+  }
   if (signedIn) {
     const email = $('#account-email');
     if (email) email.textContent = cloud.user.email || cloud.user.name || '';
@@ -1820,6 +1828,71 @@ $('#sign-out').addEventListener('click', async () => {
   if (syncCfg.key) autoSync();
 });
 
+$('#forgot-password').addEventListener('click', async () => {
+  if (authBusy) return;
+  const email = $('#auth-email').value.trim();
+  if (!email) {
+    updateAccountUi('ჩაწერე ელფოსტა ზემოთ ველში და მერე დააჭირე „დაგავიწყდა პაროლი?"');
+    return;
+  }
+  authBusy = true;
+  updateAccountUi('იგზავნება…');
+  try {
+    await C.recoverPassword(CLOUD, email, location.origin + '/');
+    updateAccountUi('წერილი გაიგზავნა — შეამოწმე ელფოსტა და გახსენი ლინკი');
+  } catch (error) {
+    updateAccountUi(authErrorText(error));
+  } finally {
+    authBusy = false;
+  }
+});
+
+$('#password-reset-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (authBusy || !cloud) return;
+  const password = $('#new-password').value;
+  const st = $('#recovery-status');
+  if (!password || password.length < 8) {
+    if (st) st.textContent = 'ახალი პაროლი მინიმუმ 8 სიმბოლო უნდა იყოს';
+    return;
+  }
+  authBusy = true;
+  if (st) st.textContent = 'ინახება…';
+  try {
+    await C.updatePassword(CLOUD, cloud.access_token, password);
+    recoveryOpen = false;
+    $('#new-password').value = '';
+    if (st) st.textContent = '';
+    render();
+    updateAccountUi();
+    cloudSyncNow({ silent: true });
+    toast('პაროლი შეიცვალა');
+  } catch (error) {
+    if (st) st.textContent = authErrorText(error);
+  } finally {
+    authBusy = false;
+  }
+});
+
+async function handleRecovery() {
+  const tok = C.recoveryTokens(location.hash);
+  if (!tok) return;
+  history.replaceState(null, '', location.pathname);
+  try {
+    const user = await C.getUser(CLOUD, tok.access_token);
+    cloud = C.toSession({ access_token: tok.access_token, refresh_token: tok.refresh_token, user });
+    cloud.lastSyncAt = null;
+    saveCloud();
+    recoveryOpen = true;
+    $('#settings').hidden = false;
+    $('#settings-toggle').setAttribute('aria-expanded', 'true');
+    updateAccountUi();
+    $('#new-password').focus();
+  } catch (_) {
+    toast('ბმული არასწორია ან ვადა გაუვიდა — მოითხოვე ახალი');
+  }
+}
+
 document.addEventListener('click', (event) => {
   const panel = $('#settings');
   if (panel.hidden) return;
@@ -1944,6 +2017,9 @@ if ('serviceWorker' in navigator) {
 render();
 updateSyncUi();
 updateAccountUi();
-if (cloud) setTimeout(() => cloudSyncNow({ silent: true }), 1200);
-else if (syncCfg.key) setTimeout(() => syncNow({ silent: true }), 1200);
+handleRecovery().then(() => {
+  updateAccountUi();
+  if (cloud) setTimeout(() => cloudSyncNow({ silent: true }), 1200);
+  else if (syncCfg.key) setTimeout(() => syncNow({ silent: true }), 1200);
+});
 refresh(false);

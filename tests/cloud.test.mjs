@@ -107,3 +107,38 @@ test('updateState filters on the previous rev and returns null when nothing matc
   const f2 = mockFetch(() => res(200, [{ rev: 5 }]));
   assert.equal((await C.updateState(CFG, SESSION, 4, STATE, f2)).rev, 5);
 });
+
+test('recoverPassword posts the email and redirect_to to /auth/v1/recover', async () => {
+  const f = mockFetch(() => res(200, {}));
+  await C.recoverPassword(CFG, 'a@b.c', 'https://app.test/', f);
+  assert.equal(f.calls[0].url, CFG.url + '/auth/v1/recover');
+  assert.equal(f.calls[0].opts.method, 'POST');
+  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { email: 'a@b.c', redirect_to: 'https://app.test/' });
+});
+
+test('getUser reads the profile with the bearer token', async () => {
+  const f = mockFetch(() => res(200, USER));
+  const u = await C.getUser(CFG, 'tok', f);
+  assert.equal(u.email, 'a@b.c');
+  assert.equal(f.calls[0].url, CFG.url + '/auth/v1/user');
+  assert.equal(f.calls[0].opts.headers.Authorization, 'Bearer tok');
+});
+
+test('updatePassword puts the new password with the bearer token', async () => {
+  const f = mockFetch(() => res(200, USER));
+  await C.updatePassword(CFG, 'tok', 'newpass123', f);
+  assert.equal(f.calls[0].url, CFG.url + '/auth/v1/user');
+  assert.equal(f.calls[0].opts.method, 'PUT');
+  assert.equal(f.calls[0].opts.headers.Authorization, 'Bearer tok');
+  assert.deepEqual(JSON.parse(f.calls[0].opts.body), { password: 'newpass123' });
+});
+
+test('recoveryTokens reads an implicit recovery hash and ignores others', () => {
+  assert.deepEqual(
+    C.recoveryTokens('#access_token=at&refresh_token=rt&expires_in=3600&type=recovery'),
+    { access_token: 'at', refresh_token: 'rt' }
+  );
+  assert.equal(C.recoveryTokens('#access_token=at&type=signup'), null);
+  assert.equal(C.recoveryTokens(''), null);
+  assert.equal(C.recoveryTokens('#type=recovery'), null);
+});

@@ -93,3 +93,32 @@ export async function updateState(cfg, session, rev, state, f = fetch) {
   const rows = await res.json();
   return rows.length ? rows[0] : null;
 }
+
+export function getUser(cfg, accessToken, f = fetch) {
+  return call(f, `${cfg.url}/auth/v1/user`, { headers: headers(cfg, accessToken) });
+}
+
+export function recoverPassword(cfg, email, redirectTo, f = fetch) {
+  return call(f, `${cfg.url}/auth/v1/recover`, {
+    method: 'POST', headers: headers(cfg), body: JSON.stringify({ email, redirect_to: redirectTo })
+  });
+}
+
+export async function updatePassword(cfg, accessToken, password, f = fetch) {
+  const res = await f(`${cfg.url}/auth/v1/user`, {
+    method: 'PUT', headers: headers(cfg, accessToken), body: JSON.stringify({ password })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error_description || data.msg || data.error || `HTTP_${res.status}`);
+  }
+  return data;
+}
+
+export function recoveryTokens(hash) {
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  if (q.get('type') !== 'recovery') return null;
+  const access_token = q.get('access_token');
+  if (!access_token) return null;
+  return { access_token, refresh_token: q.get('refresh_token') || '' };
+}
