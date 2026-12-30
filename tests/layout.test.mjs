@@ -194,3 +194,14 @@ test('brand header returns to the unfiltered all-videos feed', () => {
   assert.match(app, /showAllVideos/);
   assert.match(app, /state\.settings\.view = 'feed';\s*\n\s*resetFilters\(\);/);
 });
+
+test('saved cards show seen/new status and toggle seen from saved snapshots', () => {
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  const store = read('js/store.js');
+  assert.match(app, /badge-seen/);
+  assert.match(css, /\.badge-seen\{/);
+  assert.match(app, /savedEntry/);
+  assert.match(app, /onlyNewInput\.disabled = savedView/);
+  assert.match(store, /savedItem/);
+});

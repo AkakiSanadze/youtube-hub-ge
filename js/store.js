@@ -1,5 +1,6 @@
 const KEY = 'ytk.v1';
 const CAP = 20;
+const OVERRIDE_CAP = 200;
 const SAVED_CAP = 500;
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
 
@@ -65,7 +66,7 @@ function bumpAfter(nowIso, prevIso) {
   return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : clean;
 }
 
-function normalizeIdList(raw) {
+function normalizeIdList(raw, cap = CAP) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
   const out = [];
@@ -73,7 +74,7 @@ function normalizeIdList(raw) {
     if (typeof id === 'string' && id && !seen.has(id)) {
       seen.add(id);
       out.push(id);
-      if (out.length >= CAP) break;
+      if (out.length >= cap) break;
     }
   }
   return out;
@@ -89,15 +90,15 @@ function normalizeOverrides(raw) {
   }
   entries.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   const out = {};
-  for (const [id, iso] of entries.slice(0, CAP)) out[id] = iso;
+  for (const [id, iso] of entries.slice(0, OVERRIDE_CAP)) out[id] = iso;
   return out;
 }
 
 function normalizeChannel(raw) {
   if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
-  const seenIds = normalizeIdList(raw.seenIds);
+  const seenIds = normalizeIdList(raw.seenIds, OVERRIDE_CAP);
   const seenSet = new Set(seenIds);
-  const unseenIds = normalizeIdList(raw.unseenIds).filter((id) => !seenSet.has(id));
+  const unseenIds = normalizeIdList(raw.unseenIds, OVERRIDE_CAP).filter((id) => !seenSet.has(id));
   const overrideAt = normalizeOverrides(raw.overrideAt);
   return {
     id: raw.id,
@@ -183,13 +184,16 @@ function normalizeVideos(raw, channels) {
   return out;
 }
 
-function pruneOverrides(channels, videos) {
+function pruneOverrides(channels, videos, saved = []) {
   for (const c of channels) {
     const list = videos[c.id];
     // Never wipe per-video overrides when a channel's videos cache hasn't been
     // fetched yet (e.g. a fresh device syncing before its first refresh).
     if (!Array.isArray(list) || !list.length) continue;
     const valid = new Set(list.map((v) => v.id));
+    for (const s of saved) {
+      if (s && s.channelId === c.id && s.videoId) valid.add(s.videoId);
+    }
     c.seenIds = (c.seenIds || []).filter((id) => valid.has(id));
     c.unseenIds = (c.unseenIds || []).filter((id) => valid.has(id));
     if (c.overrideAt && typeof c.overrideAt === 'object') {
@@ -224,12 +228,13 @@ export function load() {
     if (!raw || raw.v !== 1) return blank();
     const channels = Array.isArray(raw.channels) ? raw.channels.map(normalizeChannel).filter(Boolean) : [];
     const videos = normalizeVideos(raw.videos, channels);
-    pruneOverrides(channels, videos);
+    const saved = normalizeSaved(raw.saved);
+    pruneOverrides(channels, videos, saved);
     return {
       v: 1,
       channels,
       videos,
-      saved: normalizeSaved(raw.saved),
+      saved,
       deletedChannels: normalizeTombstones(raw.deletedChannels),
       deletedSaved: normalizeTombstones(raw.deletedSaved),
       settings: normalizeSettings(raw.settings, channels)
@@ -243,13 +248,14 @@ export function importState(raw, baseSettings, opts = {}) {
   const skipPrune = !!(opts && opts.skipPrune);
   const channels = Array.isArray(raw && raw.channels) ? raw.channels.map(normalizeChannel).filter(Boolean) : [];
   const videos = normalizeVideos(raw && raw.videos, channels);
-  if (!skipPrune) pruneOverrides(channels, videos);
+  const saved = normalizeSaved(raw && raw.saved);
+  if (!skipPrune) pruneOverrides(channels, videos, saved);
   const merged = { ...(baseSettings || {}), ...((raw && raw.settings) || {}) };
   return {
     v: 1,
     channels,
     videos,
-    saved: normalizeSaved(raw && raw.saved),
+    saved,
     deletedChannels: normalizeTombstones(raw && raw.deletedChannels),
     deletedSaved: normalizeTombstones(raw && raw.deletedSaved),
     settings: normalizeSettings(merged, channels)
@@ -397,7 +403,7 @@ export function addVideos(state, id, items, opts = {}) {
     .sort(newestFirst)
     .slice(0, CAP);
   const c = state.channels.find((x) => x.id === id);
-  if (c) pruneOverrides([c], state.videos);
+  if (c) pruneOverrides([c], state.videos, state.saved);
 }
 
 export function markSeen(state, id, iso) {
@@ -420,7 +426,9 @@ export function markChannelSeen(state, id, nowIso = new Date().toISOString()) {
 
 export function toggleSeen(state, channelId, videoId, nowIso = new Date().toISOString()) {
   const c = state.channels.find((x) => x.id === channelId);
-  const v = (state.videos[channelId] || []).find((x) => x.id === videoId);
+  const savedItem = (state.saved || []).find((s) => s.channelId === channelId && s.videoId === videoId);
+  const v = (state.videos[channelId] || []).find((x) => x.id === videoId)
+    || (savedItem ? { id: savedItem.videoId, published: savedItem.published } : null);
   if (!c || !v) return false;
   if (!c.overrideAt || typeof c.overrideAt !== 'object') c.overrideAt = {};
   const currentlyNew = isNew(c, v);

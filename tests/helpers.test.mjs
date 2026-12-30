@@ -69,7 +69,7 @@ test('filterRows matches video title and channel title when channel=all', () => 
   assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v2']);
 });
 
-test('filterRows saved view filters by saved list, channel, query and onlyNew', () => {
+test('filterRows saved view filters by saved list, channel and query and ignores onlyNew', () => {
   const s = S.load();
   S.addChannel(s, { id: 'UC1', title: 'Tech' });
   S.addChannel(s, { id: 'UC2', title: 'Music' });
@@ -101,7 +101,8 @@ test('filterRows saved view filters by saved list, channel, query and onlyNew', 
   s.settings.channel = 'all';
   S.markSeen(s, 'UC1', new Date().toISOString());
   s.settings.onlyNew = true;
-  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v3']);
+  // შენახულ ხედში „მხოლოდ ახალი“ არ ფილტრავს — სტატუსი ბარათზე ჩანს.
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v3', 'v1']);
 });
 
 test('snapshotSeenState and restoreSeenState cleanly undo markChannelSeen', () => {

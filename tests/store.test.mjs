@@ -367,3 +367,23 @@ test('settings.railCollapsed defaults to false and normalizes to boolean', () =>
   assert.equal(S.importState({ channels: [], settings: { railCollapsed: true } }).settings.railCollapsed, true);
   assert.equal(S.importState({ channels: [], settings: { railCollapsed: 0 } }).settings.railCollapsed, false);
 });
+
+test('toggleSeen works for a saved video dropped from the channel cache and prune keeps it', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'A' });
+  S.addVideos(s, 'UC1', [{ id: 'old', title: 'Old', published: '2026-01-01T00:00:00Z' }]);
+  S.toggleSaved(s, s.channels[0], s.videos.UC1[0]);
+  S.markChannelSeen(s, 'UC1', '2026-12-10T00:00:00Z');
+  S.addVideos(s, 'UC1', Array.from({ length: 21 }, (_, i) => ({
+    id: 'n' + i,
+    title: 'N' + i,
+    published: new Date(Date.UTC(2026, 11, 1 + i)).toISOString()
+  })));
+  assert.equal(s.videos.UC1.some((v) => v.id === 'old'), false);
+  assert.ok(S.toggleSeen(s, 'UC1', 'old'));
+  const video = { id: 'old', published: '2026-01-01T00:00:00.000Z' };
+  assert.equal(S.isNew(s.channels[0], video), true);
+  // შემდგომი refresh/import prune-მა saved-ვიდეოს override არ უნდა წაშალოს
+  S.addVideos(s, 'UC1', []);
+  assert.equal(S.isNew(s.channels[0], video), true);
+});

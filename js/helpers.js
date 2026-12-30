@@ -99,10 +99,6 @@ export function filterRows(state) {
         duration: saved.duration || 0,
         short: !!saved.short
       };
-      if (state.settings.onlyNew) {
-        const tracked = channelMap.get(saved.channelId);
-        if (!tracked || !S.isNew(tracked, video)) continue;
-      }
       const chMatch = matchChannel && query && channel.title.toLowerCase().includes(query);
       if (query && !chMatch && !video.title.toLowerCase().includes(query)) continue;
       rows.push({ channel, video });

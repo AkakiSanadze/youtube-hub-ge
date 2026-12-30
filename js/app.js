@@ -566,8 +566,11 @@ function hasHeroCard() {
 
 function buildCard(channel, video, index) {
   const isNew = S.isNew(channel, video);
-  const trackedChannel = state.channels.some((c) => c.id === channel.id) && (state.videos[channel.id] || []).some((v) => v.id === video.id);
-  const saved = S.isSaved(state, video.id);
+  const savedView = state.settings.view === 'saved';
+  const savedEntry = (state.saved || []).find((s) => s.videoId === video.id && s.channelId === channel.id);
+  const trackedChannel = state.channels.some((c) => c.id === channel.id)
+    && ((state.videos[channel.id] || []).some((v) => v.id === video.id) || !!savedEntry);
+  const saved = !!savedEntry;
   const card = el('li', `card ${isNew ? 'is-new' : 'is-seen'}`);
   const safeId = encodeURIComponent(video.id);
   const watch = `https://www.youtube.com/watch?v=${safeId}`;
@@ -599,6 +602,7 @@ function buildCard(channel, video, index) {
   }, { once: true });
   shot.append(img);
   if (isNew) shot.append(el('span', 'badge-new', 'ახალი'));
+  else if (savedView) shot.append(el('span', 'badge-seen', 'ნანახი'));
   const play = el('span', 'play');
   play.setAttribute('aria-hidden', 'true');
   play.append(iconEl('i-play', 'icon'));
@@ -736,7 +740,7 @@ function renderVideos(resetPaging = false) {
 
   if (!rows.length) {
     if (state.settings.view === 'saved') {
-      const hasFilters = state.settings.onlyNew || state.settings.q.trim() || state.settings.channel !== 'all';
+      const hasFilters = state.settings.q.trim() || state.settings.channel !== 'all';
       const msg = hasFilters
         ? 'შენახულ ვიდეოებში ამ ფილტრით ვერაფერი მოიძებნა.'
         : 'ჯერ არაფერი გაქვს შენახული — ნაკადში ბარათზე სანიშნეს დააჭირე.';
@@ -793,7 +797,14 @@ function render(resetPaging = false) {
   const savedBadge = $('#saved-count');
   savedBadge.hidden = !savedCount;
   savedBadge.textContent = String(savedCount);
-  $('#only-new').checked = state.settings.onlyNew;
+  const onlyNewInput = $('#only-new');
+  onlyNewInput.disabled = savedView;
+  onlyNewInput.checked = !savedView && state.settings.onlyNew;
+  const onlyNewSwitch = onlyNewInput.closest('.switch');
+  if (onlyNewSwitch) {
+    onlyNewSwitch.classList.toggle('is-disabled', savedView);
+    onlyNewSwitch.title = savedView ? 'შენახულ ვიდეოებზე „მხოლოდ ახალი“ არ მოქმედებს' : '';
+  }
   $('#search').value = state.settings.q;
   const current = state.settings.channel === 'all'
     ? null
