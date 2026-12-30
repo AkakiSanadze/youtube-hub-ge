@@ -490,6 +490,20 @@ function resetFilters() {
   render(true);
 }
 
+function showAllVideos() {
+  const changed = state.settings.channel !== 'all'
+    || state.settings.view !== 'feed'
+    || state.settings.q
+    || state.settings.onlyNew
+    || channelQuery
+    || channelGroupFilter !== 'all'
+    || channelOnlyNew
+    || channelSort !== 'recent';
+  if (!changed) return;
+  state.settings.view = 'feed';
+  resetFilters();
+}
+
 function setView(view) {
   const next = view === 'saved' ? 'saved' : 'feed';
   if ((state.settings.view || 'feed') === next) return;
@@ -1129,6 +1143,7 @@ $('#add-form').addEventListener('submit', (event) => {
 });
 
 $('#add-open').addEventListener('click', openAddDialog);
+$('#brand-home').addEventListener('click', showAllVideos);
 $('#channel-picker-btn').addEventListener('click', openChannelDialog);
 function toggleManageMode() {
   managingChannels = !managingChannels;

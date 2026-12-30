@@ -186,3 +186,11 @@ test('channel rail has a collapse toggle and a mobile opening control', () => {
   assert.match(css, /\.layout\.is-rail-closed\{/);
   assert.match(css, /\.layout\.is-rail-closed \.rail\{display:none\}/);
 });
+
+test('brand header returns to the unfiltered all-videos feed', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  assert.match(html, /id="brand-home"/);
+  assert.match(app, /showAllVideos/);
+  assert.match(app, /state\.settings\.view = 'feed';\s*\n\s*resetFilters\(\);/);
+});

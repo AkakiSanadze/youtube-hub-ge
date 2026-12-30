@@ -37,7 +37,8 @@ button,input{font:inherit}
   background:var(--topbar-bg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
   border-bottom:1px solid var(--line);
 }
-.brand{display:flex;flex-direction:column;min-width:0}
+.brand{display:flex;flex-direction:column;min-width:0;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.brand:hover .brand-name,.brand:focus-visible .brand-name{color:var(--accent-text)}
 .kicker{font-size:.68rem;font-weight:800;letter-spacing:.26em;text-transform:uppercase;color:var(--accent-text)}
 .brand-name{font-size:1rem;font-weight:800;white-space:nowrap}
 .top-tools{margin-left:auto;display:flex;align-items:center;gap:var(--s2)}
