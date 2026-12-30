@@ -207,3 +207,11 @@ test('saved cards show seen/new status and toggle seen from saved snapshots', ()
   assert.match(app, /onlyNewInput\.disabled = savedView/);
   assert.match(store, /savedItem/);
 });
+
+test('rebrand to YouTube Hub leaves no old brand strings in user-facing files', () => {
+  const files = ['index.html', 'manifest.json', '404.html', 'offline.html', 'favicon/icon.svg', 'js/app.js', 'css/style.css', 'README.md', 'lib/sync-store.js'];
+  for (const f of files) {
+    const src = read(f);
+    assert.doesNotMatch(src, /yt-kanalebi|ჩემი არხები/, `${f} still contains the old name`);
+  }
+});

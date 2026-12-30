@@ -808,8 +808,8 @@ function render(resetPaging = false) {
   const savedView = state.settings.view === 'saved';
   const savedCount = Array.isArray(state.saved) ? state.saved.length : 0;
   document.title = savedView
-    ? `${savedCount ? `(${savedCount}) ` : ''}შენახული — ჩემი არხები`
-    : `${totalUnread ? `(${totalUnread}) ` : ''}ჩემი არხები`;
+    ? `${savedCount ? `(${savedCount}) ` : ''}შენახული — YouTube Hub`
+    : `${totalUnread ? `(${totalUnread}) ` : ''}YouTube Hub`;
   for (const tab of document.querySelectorAll('.feed-tab')) {
     tab.setAttribute('aria-pressed', String((tab.dataset.view === 'saved') === savedView));
   }
@@ -1470,7 +1470,7 @@ $('#export').addEventListener('click', () => {
   const link = el('a');
   const url = URL.createObjectURL(blob);
   link.href = url;
-  link.download = `yt-kanalebi-${new Date().toISOString().slice(0, 10)}.json`;
+  link.download = `youtube-hub-ge-${new Date().toISOString().slice(0, 10)}.json`;
   link.hidden = true;
   document.body.append(link);
   link.click();

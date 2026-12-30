@@ -67,7 +67,7 @@ test('index.html carries the iOS home-screen meta tags and keeps pinch zoom', ()
   );
   assert.equal(map.get('mobile-web-app-capable'), 'yes');
   assert.equal(map.get('apple-mobile-web-app-capable'), 'yes');
-  assert.equal(map.get('apple-mobile-web-app-title'), 'არხები');
+  assert.equal(map.get('apple-mobile-web-app-title'), 'YouTube Hub');
   assert.equal(map.get('apple-mobile-web-app-status-bar-style'), 'black');
   assert.match(html, /<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">/);
   assert.doesNotMatch(html, /user-scalable|maximum-scale/, 'pinch zoom must stay enabled');
@@ -91,7 +91,7 @@ test('settings offer an explicit three-way theme control', () => {
 test('manifest is installable and matches the dark theme', () => {
   const m = JSON.parse(read('manifest.json'));
   assert.equal(m.display, 'standalone');
-  assert.equal(m.id, 'yt-kanalebi');
+  assert.equal(m.id, 'youtube-hub-ge');
   assert.equal(m.theme_color, '#131009');
   assert.equal(m.background_color, '#131009');
   assert.ok(m.icons.some((i) => i.sizes === '192x192'));
@@ -108,10 +108,10 @@ test('service worker precaches every local asset index.html references', () => {
   assert.equal(missing.length, 0, `not precached by sw.js: ${missing.join(', ')}`);
 });
 
-test('service worker cache name is ytk-v29 and ignores search params offline', () => {
+test('service worker cache name is ytk-v30 and ignores search params offline', () => {
   const sw = read('sw.js');
   const m = sw.match(/^const CACHE = '([^']+)';$/m);
-  assert.equal(m && m[1], 'ytk-v29');
+  assert.equal(m && m[1], 'ytk-v30');
   assert.match(sw, /caches\.match\(event\.request,\s*\{\s*ignoreSearch:\s*true\s*\}\)/);
 });
 
