@@ -24,15 +24,19 @@ test('no channel cap', () => {
   assert.equal(s.channels.length, 40);
 });
 
-test('addVideos sorts newest first and caps at 20', () => {
+test('addVideos sorts newest first and keeps every video (no per-channel cap)', () => {
   const s = fresh();
   const items = Array.from({ length: 80 }, (_, i) => ({
     id: 'v' + i,
     published: `2026-12-${String((i % 28) + 1).padStart(2, '0')}T00:00:00+00:00`
   }));
   S.addVideos(s, 'UC1', items);
-  assert.equal(s.videos.UC1.length, 20);
+  assert.equal(s.videos.UC1.length, 80);
   assert.equal(s.videos.UC1[0].id, 'v27');
+  // load() არც იტვირთება 20-ზე შეკვეცილი
+  localStorage.setItem('ytk.v1', JSON.stringify({ v: 1, channels: [{ id: 'UC1' }], videos: { UC1: s.videos.UC1 } }));
+  assert.equal(S.load().videos.UC1.length, 80);
+  localStorage.removeItem('ytk.v1');
 });
 
 test('channel titles are trimmed', () => {
@@ -297,6 +301,44 @@ test('addVideos with approximate source preserves existing published timestamp',
   assert.equal(s.videos.UC1[0].views, 500);
 });
 
+test('save evicts oldest cached videos when localStorage quota is exceeded', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'A' });
+  S.addVideos(s, 'UC1', Array.from({ length: 30 }, (_, i) => ({
+    id: 'v' + i,
+    title: 'T' + i,
+    published: new Date(Date.UTC(2026, 11, 1 + i)).toISOString()
+  })));
+  assert.equal(s.videos.UC1.length, 30);
+  const realSet = localStorage.setItem;
+  const fullLength = JSON.stringify(s).length;
+  const stored = {};
+  localStorage.setItem = (k, v) => {
+    if (String(v).length >= fullLength) throw new Error('QuotaExceededError');
+    stored[k] = String(v);
+  };
+  try {
+    assert.equal(S.save(s), true);
+    assert.equal(s.videos.UC1.length, 20);
+    assert.equal(s.videos.UC1[0].id, 'v29');
+    assert.ok(stored['ytk.v1'].length < fullLength);
+  } finally {
+    localStorage.setItem = realSet;
+    localStorage.removeItem('ytk.v1');
+  }
+});
+
+test('settings filters (kind, dur, sort) default and normalize', () => {
+  const d = S.load().settings;
+  assert.equal(d.kind, 'all');
+  assert.equal(d.dur, 'any');
+  assert.equal(d.sort, 'new');
+  const s = S.importState({ channels: [], settings: { kind: 'short', dur: 'gt20', sort: 'views' } });
+  assert.deepEqual([s.settings.kind, s.settings.dur, s.settings.sort], ['short', 'gt20', 'views']);
+  const bad = S.importState({ channels: [], settings: { kind: 'weird', dur: 'x', sort: 'y' } }).settings;
+  assert.deepEqual([bad.kind, bad.dur, bad.sort], ['all', 'any', 'new']);
+});
+
 test('clear removes persisted state from localStorage', () => {
   const s = fresh();
   S.addChannel(s, { id: 'UC1' });
@@ -379,7 +421,10 @@ test('toggleSeen works for a saved video dropped from the channel cache and prun
     title: 'N' + i,
     published: new Date(Date.UTC(2026, 11, 1 + i)).toISOString()
   })));
-  assert.equal(s.videos.UC1.some((v) => v.id === 'old'), false);
+  // 20-ის ლიმიტი აღარ არსებობს — ძველი ვიდეოც ქეშში რჩება.
+  assert.equal(s.videos.UC1.some((v) => v.id === 'old'), true);
+  // ქეშიდან გაქრობა სიმულირდება (მაგ. სხვა მოწყობილობის/ექსპორტის ჩატვირთვა).
+  s.videos.UC1 = s.videos.UC1.filter((v) => v.id !== 'old');
   assert.ok(S.toggleSeen(s, 'UC1', 'old'));
   const video = { id: 'old', published: '2026-01-01T00:00:00.000Z' };
   assert.equal(S.isNew(s.channels[0], video), true);

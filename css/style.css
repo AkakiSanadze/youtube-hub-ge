@@ -372,7 +372,7 @@ button,input{font:inherit}
 /* კომპაქტური სიის ხედი (ბევრი ვიდეოს სწრაფად სკანირებისთვის) */
 .grid.is-list{grid-template-columns:1fr;gap:var(--s2)}
 .grid.is-list .card{display:grid;grid-template-columns:176px minmax(0,1fr);align-items:stretch}
-.grid.is-list .shot{aspect-ratio:16/9;height:100%;border-right:1px solid var(--line)}
+.grid.is-list .shot{width:100%;height:100%;min-width:0;aspect-ratio:auto;border-right:1px solid var(--line)}
 .grid.is-list .card-body{padding:var(--s2) var(--s3);gap:4px}
 .grid.is-list .card h2{font-size:.95rem;-webkit-line-clamp:2}
 .grid.is-list .meta{margin-top:2px;padding-top:0}
@@ -441,6 +441,18 @@ button,input{font:inherit}
 .dialog input[type="text"]::placeholder{color:var(--text-dim)}
 .dialog .btn.solid{min-height:48px}
 .dialog-actions{display:flex;justify-content:flex-end;gap:var(--s2);flex-wrap:wrap}
+.filter-field{border:0;margin:0;padding:0;display:grid;gap:6px}
+.filter-field legend{padding:0;margin-bottom:2px;font-size:.72rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--text-muted)}
+.filter-seg{display:flex;flex-wrap:wrap;gap:3px;padding:3px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius-sm)}
+.filter-btn{
+  flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 10px;
+  border:0;border-radius:7px;background:transparent;color:var(--text-muted);
+  font-size:.8125rem;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s;
+}
+.filter-btn:hover{color:var(--text)}
+.filter-btn[aria-pressed="true"]{background:var(--panel-2);color:var(--text)}
+.filter-toggle[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-text)}
+.filter-toggle .n{background:var(--accent);color:var(--accent-ink)}
 .form-error{margin:0;font-size:.8125rem;font-weight:600;line-height:1.45;color:var(--danger)}
 @keyframes dialog-in{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes sheet-up{from{transform:translateY(28px);opacity:.6}to{transform:none;opacity:1}}

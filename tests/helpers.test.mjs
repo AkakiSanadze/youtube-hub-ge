@@ -105,6 +105,42 @@ test('filterRows saved view filters by saved list, channel and query and ignores
   assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['v3', 'v1']);
 });
 
+test('filterRows applies kind, duration and sort filters', () => {
+  const s = S.load();
+  S.addChannel(s, { id: 'UC1', title: 'A' });
+  S.addVideos(s, 'UC1', [
+    { id: 'short1', title: 'S', published: '2026-12-12T00:00:00Z', duration: 0, short: true },
+    { id: 'tiny', title: 'Tiny', published: '2026-12-11T00:00:00Z', duration: 120 },
+    { id: 'mid', title: 'Mid', published: '2026-12-10T00:00:00Z', duration: 900, views: 50 },
+    { id: 'long', title: 'Long', published: '2026-12-09T00:00:00Z', duration: 3600, views: 10 }
+  ]);
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['short1', 'tiny', 'mid', 'long']);
+  s.settings.kind = 'short';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['short1']);
+  s.settings.kind = 'video';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['tiny', 'mid', 'long']);
+  s.settings.kind = 'all';
+  s.settings.dur = 'lt5';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['tiny']);
+  s.settings.dur = 'mid';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['mid']);
+  s.settings.dur = 'gt20';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['long']);
+  s.settings.dur = 'any';
+  s.settings.sort = 'views';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['mid', 'long', 'short1', 'tiny']);
+  s.settings.sort = 'long';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['long', 'mid', 'tiny', 'short1']);
+  // შენახულ ხედშიც იგივე ფილტრები მოქმედებს
+  s.settings.sort = 'new';
+  S.toggleSaved(s, s.channels[0], s.videos.UC1.find((v) => v.id === 'long'));
+  s.settings.view = 'saved';
+  s.settings.kind = 'short';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), []);
+  s.settings.kind = 'all';
+  assert.deepEqual(H.filterRows(s).map((r) => r.video.id), ['long']);
+});
+
 test('snapshotSeenState and restoreSeenState cleanly undo markChannelSeen', () => {
   const s = S.load();
   S.addChannel(s, { id: 'UC1', title: 'A' });

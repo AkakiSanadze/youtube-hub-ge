@@ -77,6 +77,32 @@ export function pageRows(rows, limit = PAGE_SIZE) {
   return { rows: list.slice(0, take), total: list.length, hasMore: take < list.length };
 }
 
+function matchesVideoFilters(video, settings) {
+  const kind = settings.kind || 'all';
+  if (kind === 'short' && !video.short) return false;
+  if (kind === 'video' && video.short) return false;
+  const dur = settings.dur || 'any';
+  if (dur !== 'any') {
+    const d = Number(video.duration) || 0;
+    // უცნობი ხანგრძლივობა (მაგ. შორტები) კონკრეტულ დიაპაზონს არ ეკუთვნის.
+    if (!d) return false;
+    if (dur === 'lt5' && d >= 300) return false;
+    if (dur === 'mid' && (d < 300 || d > 1200)) return false;
+    if (dur === 'gt20' && d <= 1200) return false;
+  }
+  return true;
+}
+
+const newestPublished = (a, b) => (a.video.published < b.video.published ? 1 : a.video.published > b.video.published ? -1 : 0);
+const mostViewed = (a, b) => (Number(b.video.views) || 0) - (Number(a.video.views) || 0);
+const longest = (a, b) => (Number(b.video.duration) || 0) - (Number(a.video.duration) || 0);
+
+function sortFilteredRows(rows, sort) {
+  if (sort === 'views') return rows.sort((a, b) => mostViewed(a, b) || newestPublished(a, b));
+  if (sort === 'long') return rows.sort((a, b) => longest(a, b) || newestPublished(a, b));
+  return rows.sort(newestPublished);
+}
+
 export function filterRows(state) {
   const query = state.settings.q.trim().toLowerCase();
   const matchChannel = state.settings.channel === 'all';
@@ -99,10 +125,15 @@ export function filterRows(state) {
         duration: saved.duration || 0,
         short: !!saved.short
       };
+      if (!matchesVideoFilters(video, state.settings)) continue;
       const chMatch = matchChannel && query && channel.title.toLowerCase().includes(query);
       if (query && !chMatch && !video.title.toLowerCase().includes(query)) continue;
       rows.push({ channel, video });
     }
+    // შენახულში ნაგულისხმევი რიგი დარჩენილი რჩება (ახლახან შენახული ზემოთ);
+    // მხოლოდ არჩეული „ნახვებით“/„ხანგრძლივობა“ ცვლის მას.
+    if (state.settings.sort === 'views') return rows.sort((a, b) => mostViewed(a, b) || newestPublished(a, b));
+    if (state.settings.sort === 'long') return rows.sort((a, b) => longest(a, b) || newestPublished(a, b));
     return rows;
   }
 
@@ -112,11 +143,12 @@ export function filterRows(state) {
     const chMatch = matchChannel && query && channel.title.toLowerCase().includes(query);
     for (const video of state.videos[id] || []) {
       if (state.settings.onlyNew && !S.isNew(channel, video)) continue;
+      if (!matchesVideoFilters(video, state.settings)) continue;
       if (query && !chMatch && !video.title.toLowerCase().includes(query)) continue;
       rows.push({ channel, video });
     }
   }
-  return rows.sort((a, b) => (a.video.published < b.video.published ? 1 : a.video.published > b.video.published ? -1 : 0));
+  return sortFilteredRows(rows, state.settings.sort || 'new');
 }
 
 export function newestUnreadPublished(state, channel) {

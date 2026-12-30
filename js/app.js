@@ -9,6 +9,7 @@ const addDialog = $('#add-dialog');
 const channelDialog = $('#channel-dialog');
 const groupDialog = $('#group-dialog');
 const playerDialog = $('#player-dialog');
+const filterDialog = $('#filter-dialog');
 
 const SYNC_STORE = 'ytk.sync';
 const SYNC_MIN_GAP = 5000;
@@ -500,6 +501,7 @@ function closeDialog(dialog) {
   }
   if (dialog === groupDialog) groupTargetId = null;
   if (dialog === playerDialog) stopPlayerFrame();
+  if (dialog === filterDialog) syncFilterUi();
 }
 function openAddDialog() {
   setAddError('');
@@ -544,8 +546,17 @@ function resetFilters() {
   state.settings.onlyNew = false;
   state.settings.q = '';
   state.settings.channel = 'all';
+  state.settings.kind = 'all';
+  state.settings.dur = 'any';
+  state.settings.sort = 'new';
   persistSoon();
   render(true);
+}
+
+function videoFiltersActive() {
+  return (state.settings.kind || 'all') !== 'all'
+    || (state.settings.dur || 'any') !== 'any'
+    || (state.settings.sort || 'new') !== 'new';
 }
 
 function showAllVideos() {
@@ -553,6 +564,7 @@ function showAllVideos() {
     || state.settings.view !== 'feed'
     || state.settings.q
     || state.settings.onlyNew
+    || videoFiltersActive()
     || channelQuery
     || channelGroupFilter !== 'all'
     || channelOnlyNew
@@ -798,7 +810,7 @@ function renderVideos(resetPaging = false) {
 
   if (!rows.length) {
     if (state.settings.view === 'saved') {
-      const hasFilters = state.settings.q.trim() || state.settings.channel !== 'all';
+      const hasFilters = state.settings.q.trim() || state.settings.channel !== 'all' || videoFiltersActive();
       const msg = hasFilters
         ? 'შენახულ ვიდეოებში ამ ფილტრით ვერაფერი მოიძებნა.'
         : 'ჯერ არაფერი გაქვს შენახული — ნაკადში ბარათზე სანიშნეს დააჭირე.';
@@ -872,6 +884,7 @@ function render(resetPaging = false) {
     : (current ? current.title : 'ყველა არხი');
   const refreshed = state.settings.lastRefreshAt ? H.relTime(state.settings.lastRefreshAt) : '';
   $('#last-refresh').textContent = refreshed ? `განახლდა ${refreshed}` : 'ჯერ არ განახლებულა';
+  syncFilterUi();
   syncPlayerSeen();
   const isList = (state.settings.layout || 'grid') === 'list';
   const layoutLabel = isList ? 'ბადის ხედი' : 'სიის ხედი';
@@ -1438,7 +1451,7 @@ document.querySelectorAll('.channel-list').forEach((list) => {
 });
 addEventListener('resize', () => { syncChannelFades(); syncRailUi(); });
 
-for (const dialog of [addDialog, channelDialog, groupDialog, playerDialog]) {
+for (const dialog of [addDialog, channelDialog, groupDialog, playerDialog, filterDialog]) {
   if (!dialog) continue;
   dialog.addEventListener('click', (event) => {
     if (event.target === dialog) closeDialog(dialog);
@@ -1458,6 +1471,7 @@ channelDialog.addEventListener('close', () => {
 });
 groupDialog.addEventListener('close', () => { groupTargetId = null; });
 playerDialog.addEventListener('close', stopPlayerFrame);
+filterDialog.addEventListener('close', () => syncFilterUi());
 
 $('#refresh').addEventListener('click', () => refresh(true));
 
@@ -1563,6 +1577,78 @@ function setOnlyNew(value) {
 }
 
 $('#only-new').addEventListener('change', (event) => setOnlyNew(event.target.checked));
+
+function activeFilterCount() {
+  let n = 0;
+  if ((state.settings.kind || 'all') !== 'all') n++;
+  if ((state.settings.dur || 'any') !== 'any') n++;
+  if ((state.settings.sort || 'new') !== 'new') n++;
+  return n;
+}
+
+function syncFilterUi() {
+  const current = {
+    kind: state.settings.kind || 'all',
+    dur: state.settings.dur || 'any',
+    sort: state.settings.sort || 'new'
+  };
+  for (const btn of document.querySelectorAll('.filter-btn')) {
+    const key = btn.dataset.kind !== undefined ? 'kind' : btn.dataset.dur !== undefined ? 'dur' : 'sort';
+    btn.setAttribute('aria-pressed', String(current[key] === btn.dataset[key]));
+  }
+  const count = activeFilterCount();
+  const badge = $('#filter-count');
+  if (badge) {
+    badge.hidden = !count;
+    badge.textContent = String(count);
+  }
+  const toggle = $('#filter-toggle');
+  if (toggle) {
+    toggle.setAttribute('aria-pressed', String(count > 0));
+    toggle.setAttribute('aria-expanded', String(!!filterDialog && filterDialog.open));
+  }
+  const mobileLabel = $('#filter-open-mobile-label');
+  if (mobileLabel) mobileLabel.textContent = count ? `ფილტრები (${count})` : 'ფილტრები';
+}
+
+function openFilterDialog() {
+  syncFilterUi();
+  openDialog(filterDialog);
+  syncFilterUi();
+  requestAnimationFrame(() => {
+    const first = filterDialog.querySelector('.filter-btn');
+    if (first && first.focus) first.focus();
+  });
+}
+
+function setVideoFilter(key, value) {
+  if (state.settings[key] === value) return;
+  state.settings[key] = value;
+  persistSoon();
+  render(true);
+  syncFilterUi();
+}
+
+for (const btn of document.querySelectorAll('.filter-btn')) {
+  btn.addEventListener('click', () => {
+    if (btn.dataset.kind !== undefined) setVideoFilter('kind', btn.dataset.kind);
+    else if (btn.dataset.dur !== undefined) setVideoFilter('dur', btn.dataset.dur);
+    else if (btn.dataset.sort !== undefined) setVideoFilter('sort', btn.dataset.sort);
+  });
+}
+$('#filter-toggle').addEventListener('click', openFilterDialog);
+$('#filter-open-mobile').addEventListener('click', () => {
+  $('#toolbar-more').open = false;
+  openFilterDialog();
+});
+$('#filter-clear').addEventListener('click', () => {
+  state.settings.kind = 'all';
+  state.settings.dur = 'any';
+  state.settings.sort = 'new';
+  persistSoon();
+  render(true);
+  syncFilterUi();
+});
 
 $('#search').addEventListener('input', (event) => {
   state.settings.q = event.target.value;
@@ -1799,6 +1885,7 @@ document.addEventListener('keydown', (event) => {
   const typing = !!(active && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName));
   if (event.key === 'Escape') {
     if (playerDialog.open) { closeDialog(playerDialog); return; }
+    if (filterDialog.open) { closeDialog(filterDialog); return; }
     if (groupDialog.open) { closeDialog(groupDialog); return; }
     if (addDialog.open) { closeDialog(addDialog); return; }
     if (channelDialog.open) { closeDialog(channelDialog); return; }

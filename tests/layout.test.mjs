@@ -222,6 +222,30 @@ test('rebrand to YouTube Hub leaves no old brand strings in user-facing files', 
   }
 });
 
+test('video filters dialog offers type, duration and sort controls', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  for (const id of [
+    'filter-dialog', 'filter-toggle', 'filter-open-mobile', 'filter-clear',
+    'kind-all', 'kind-video', 'kind-short',
+    'dur-any', 'dur-lt5', 'dur-mid', 'dur-gt20',
+    'sort-new', 'sort-views', 'sort-long'
+  ]) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(html, /id="i-filter"/);
+  assert.match(app, /filterDialog/);
+  assert.match(app, /syncFilterUi/);
+  assert.match(css, /\.filter-btn\[aria-pressed="true"\]\{/);
+});
+
+test('list view thumbnails stay inside their column', () => {
+  const css = read('css/style.css');
+  assert.match(css, /\.grid\.is-list \.shot\{[^}]*width:100%/);
+  assert.match(css, /\.grid\.is-list \.shot\{[^}]*aspect-ratio:auto/);
+});
+
 test('settings expose account controls for Supabase auth and keep legacy sync', () => {
   const html = read('index.html');
   const app = read('js/app.js');

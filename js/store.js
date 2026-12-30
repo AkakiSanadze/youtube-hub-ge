@@ -1,5 +1,6 @@
 const KEY = 'ytk.v1';
-const CAP = 20;
+// ბრაუზერის საწყობი რომ გაივსოს, მხოლოდ მაშინ იკვეცება ქეში ამ რაოდენობამდე (არხზე).
+const QUOTA_KEEP = 20;
 const OVERRIDE_CAP = 200;
 const SAVED_CAP = 500;
 const YT_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com']);
@@ -27,7 +28,14 @@ function safeThumbUrl(rawThumb, id) {
   }
 }
 
-const blankSettings = () => ({ onlyNew: false, channel: 'all', q: '', lastRefreshAt: null, view: 'feed', layout: 'grid', railCollapsed: false });
+const VIDEO_KINDS = ['all', 'video', 'short'];
+const VIDEO_DURS = ['any', 'lt5', 'mid', 'gt20'];
+const VIDEO_SORTS = ['new', 'views', 'long'];
+
+const blankSettings = () => ({
+  onlyNew: false, channel: 'all', q: '', lastRefreshAt: null, view: 'feed', layout: 'grid', railCollapsed: false,
+  kind: 'all', dur: 'any', sort: 'new'
+});
 
 const blank = () => ({
   v: 1,
@@ -66,7 +74,7 @@ function bumpAfter(nowIso, prevIso) {
   return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : clean;
 }
 
-function normalizeIdList(raw, cap = CAP) {
+function normalizeIdList(raw, cap = OVERRIDE_CAP) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
   const out = [];
@@ -178,8 +186,7 @@ function normalizeVideos(raw, channels) {
     out[channelId] = list
       .map(normalizeVideo)
       .filter((v) => v && !seen.has(v.id) && seen.add(v.id))
-      .sort(newestFirst)
-      .slice(0, CAP);
+      .sort(newestFirst);
   }
   return out;
 }
@@ -216,7 +223,10 @@ function normalizeSettings(raw, channels) {
     lastRefreshAt,
     view: r.view === 'saved' ? 'saved' : 'feed',
     layout: r.layout === 'list' ? 'list' : 'grid',
-    railCollapsed: !!r.railCollapsed
+    railCollapsed: !!r.railCollapsed,
+    kind: VIDEO_KINDS.includes(r.kind) ? r.kind : 'all',
+    dur: VIDEO_DURS.includes(r.dur) ? r.dur : 'any',
+    sort: VIDEO_SORTS.includes(r.sort) ? r.sort : 'new'
   };
   if (settings.channel !== 'all' && !channels.some((c) => c.id === settings.channel)) settings.channel = 'all';
   return settings;
@@ -262,12 +272,32 @@ export function importState(raw, baseSettings, opts = {}) {
   };
 }
 
+function evictOldestVideos(state) {
+  let removed = 0;
+  for (const [channelId, list] of Object.entries(state.videos || {})) {
+    if (!Array.isArray(list) || list.length <= QUOTA_KEEP) continue;
+    removed += list.length - QUOTA_KEEP;
+    state.videos[channelId] = list.slice(0, QUOTA_KEEP);
+  }
+  if (!removed) return false;
+  pruneOverrides(state.channels, state.videos, state.saved);
+  return true;
+}
+
 export function save(state) {
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
     return true;
   } catch (_) {
-    return false;
+    // საწყობი (≈5 MB) გაივსო — ძველ ქეშ-ვიდეოებს ვჭრით 20/არხამდე და ხელახლა ვცდილობთ.
+    // არხები, ჯგუფები და Watch Later უცვლელი რჩება.
+    if (!evictOldestVideos(state)) return false;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(state));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
@@ -399,9 +429,7 @@ export function addVideos(state, id, items, opts = {}) {
     }
     map.set(clean.id, clean);
   }
-  state.videos[id] = [...map.values()]
-    .sort(newestFirst)
-    .slice(0, CAP);
+  state.videos[id] = [...map.values()].sort(newestFirst);
   const c = state.channels.find((x) => x.id === id);
   if (c) pruneOverrides([c], state.videos, state.saved);
 }
