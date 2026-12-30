@@ -108,10 +108,10 @@ test('service worker precaches every local asset index.html references', () => {
   assert.equal(missing.length, 0, `not precached by sw.js: ${missing.join(', ')}`);
 });
 
-test('service worker cache name is ytk-v31 and ignores search params offline', () => {
+test('service worker cache name is ytk-v32 and ignores search params offline', () => {
   const sw = read('sw.js');
   const m = sw.match(/^const CACHE = '([^']+)';$/m);
-  assert.equal(m && m[1], 'ytk-v31');
+  assert.equal(m && m[1], 'ytk-v32');
   assert.match(sw, /caches\.match\(event\.request,\s*\{\s*ignoreSearch:\s*true\s*\}\)/);
 });
 

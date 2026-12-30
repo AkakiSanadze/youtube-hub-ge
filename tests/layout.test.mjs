@@ -187,6 +187,8 @@ test('channel rail has a collapse toggle and a mobile opening control', () => {
   assert.match(app, /syncRailUi/);
   assert.match(css, /\.layout\.is-rail-closed\{/);
   assert.match(css, /\.layout\.is-rail-closed \.rail\{display:none\}/);
+  const railHead = html.match(/<div class="rail-head">[\s\S]*?<div class="rail-search"/)[0];
+  assert.ok(railHead.indexOf('id="rail-close"') > railHead.indexOf('id="manage-channels"'), 'rail close X must sit after მართვა/count, at the far right');
 });
 
 test('brand header returns to the unfiltered all-videos feed', () => {
