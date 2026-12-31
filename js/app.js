@@ -16,6 +16,7 @@ const SYNC_MIN_GAP = 5000;
 
 let state = S.load();
 let syncCfg = loadSync();
+let syncEpoch = 0;
 let syncing = false;
 let lastAutoSync = 0;
 let syncTimer = null;
@@ -27,6 +28,7 @@ let cloudSyncing = false;
 let cloudTimer = null;
 let cloudPending = false;
 let cloudLastSync = 0;
+let cloudEpoch = 0;
 let authBusy = false;
 let recoveryOpen = false;
 
@@ -45,6 +47,7 @@ function saveCloud() {
 }
 
 function clearCloud() {
+  cloudEpoch++;
   cloud = null;
   try { localStorage.removeItem(CLOUD_STORE); } catch (_) {}
   clearTimeout(cloudTimer);
@@ -53,6 +56,7 @@ function clearCloud() {
 }
 
 function applyAuthResult(data) {
+  cloudEpoch++;
   cloud = C.toSession(data);
   cloud.lastSyncAt = null;
   saveCloud();
@@ -75,6 +79,7 @@ function saveSyncCfg() {
   try { localStorage.setItem(SYNC_STORE, JSON.stringify(syncCfg)); } catch (_) {}
 }
 let busy = false;
+let refreshPending = null;
 let refreshProgress = '';
 // Current paged render window. Filter changes reset it to PAGE_SIZE so even a
 // 100+ channel library never builds thousands of cards at once.
@@ -444,6 +449,9 @@ function syncRailUi() {
     : (channelDialog.open ? 'არხების დახურვა' : 'არხების გახსნა');
   btn.setAttribute('aria-expanded', String(expanded));
   btn.setAttribute('aria-label', label);
+  btn.setAttribute('aria-controls', desktop ? 'channel-rail' : 'channel-dialog');
+  if (desktop) btn.removeAttribute('aria-haspopup');
+  else btn.setAttribute('aria-haspopup', 'dialog');
   btn.title = label;
 }
 function setRailCollapsed(value) {
@@ -541,11 +549,19 @@ function openGroupDialog(channel) {
   });
 }
 
-function resetFilters() {
-  setChannelQuery('');
+function resetChannelFilters() {
+  channelQuery = '';
   channelGroupFilter = 'all';
   channelOnlyNew = false;
   channelSort = 'recent';
+  for (const id of ['#channel-filter', '#channel-search']) {
+    const input = $(id);
+    if (input) input.value = '';
+  }
+}
+
+function resetFilters() {
+  resetChannelFilters();
   state.settings.onlyNew = false;
   state.settings.q = '';
   state.settings.channel = 'all';
@@ -557,9 +573,7 @@ function resetFilters() {
 }
 
 function videoFiltersActive() {
-  return (state.settings.kind || 'all') !== 'all'
-    || (state.settings.dur || 'any') !== 'any'
-    || (state.settings.sort || 'new') !== 'new';
+  return activeFilterCount() > 0;
 }
 
 function showAllVideos() {
@@ -879,7 +893,8 @@ function render(resetPaging = false) {
     onlyNewSwitch.classList.toggle('is-disabled', savedView);
     onlyNewSwitch.title = savedView ? 'შენახულ ვიდეოებზე „მხოლოდ ახალი“ არ მოქმედებს' : '';
   }
-  $('#search').value = state.settings.q;
+  const searchInput = $('#search');
+  if (document.activeElement !== searchInput) searchInput.value = state.settings.q;
   const current = state.settings.channel === 'all'
     ? null
     : state.channels.find((c) => c.id === state.settings.channel);
@@ -1002,7 +1017,7 @@ function updateAccountUi(override) {
   if (legacy) legacy.hidden = signedIn || recoveryOpen;
   if (recoveryOpen) {
     const st = $('#recovery-status');
-    if (st && override) st.textContent = override;
+    if (st) st.textContent = override || '';
     return;
   }
   if (signedIn) {
@@ -1048,14 +1063,18 @@ function authErrorText(error) {
 async function ensureCloudSession() {
   if (!cloud) return null;
   if (!C.sessionExpired(cloud)) return cloud;
+  const session = cloud;
+  const epoch = cloudEpoch;
   const last = cloud.lastSyncAt || null;
   try {
     const data = await C.refreshSession(CLOUD, cloud.refresh_token);
+    if (epoch !== cloudEpoch || cloud !== session) return cloud;
     cloud = C.toSession(data, cloud);
     cloud.lastSyncAt = last;
     saveCloud();
     return cloud;
   } catch (error) {
+    if (epoch !== cloudEpoch || cloud !== session) return cloud;
     // ქსელის დროებითი გათიშვა სესიას არ უნდა შლიდეს — refresh token კვლავ ვარგისია.
     if (isTransientNetworkError(error)) throw error;
     clearCloud();
@@ -1077,19 +1096,21 @@ async function cloudRequest(fn) {
 }
 
 async function cloudSyncNow({ silent = false } = {}) {
-  if (cloudSyncing) return;
+  if (cloudSyncing) { cloudPending = true; return; }
   if (!cloud) {
     if (!silent) toast('ჯერ ანგარიშში არ ხარ შესული');
     return;
   }
+  const epoch = cloudEpoch;
   cloudSyncing = true;
   let dirty = false;
   updateAccountUi('სინქრონდება…');
   try {
     const session = await ensureCloudSession();
-    if (!session) return;
+    if (!session || epoch !== cloudEpoch) return;
     for (let attempt = 0; attempt < 3; attempt++) {
       const remote = await cloudRequest((s) => C.fetchState(CLOUD, s));
+      if (epoch !== cloudEpoch) return;
       const merged = S.mergeStates(state, remote ? remote.state : null);
       applyMerged(merged);
       dirty = true;
@@ -1101,6 +1122,7 @@ async function cloudSyncNow({ silent = false } = {}) {
         const row = await cloudRequest((s) => C.updateState(CLOUD, s, remote.rev, syncPayload()));
         if (!row) continue;
       }
+      if (epoch !== cloudEpoch) return;
       cloud.lastSyncAt = new Date().toISOString();
       saveCloud();
       if (!S.save(state)) toast('მეხსიერება აივსო — წაშალე ძველი არხი ან გააკეთე ექსპორტი');
@@ -1114,6 +1136,7 @@ async function cloudSyncNow({ silent = false } = {}) {
     }
     throw new Error('SYNC_CONFLICT');
   } catch (error) {
+    if (epoch !== cloudEpoch) return;
     if (dirty) {
       S.save(state);
       render();
@@ -1168,11 +1191,13 @@ function flushCloudSync() {
 }
 
 async function syncNow({ silent = false } = {}) {
-  if (syncing) return;
+  if (syncing) { pendingSync = true; return; }
   if (!syncCfg.key) {
     if (!silent) toast('ჩაწერე სინქრონიზაციის კოდი');
     return;
   }
+  const epoch = syncEpoch;
+  const key = syncCfg.key;
   syncing = true;
   let dirty = false;
   updateSyncUi('სინქრონდება…');
@@ -1181,6 +1206,7 @@ async function syncNow({ silent = false } = {}) {
       const got = await syncRequest('GET');
       if (got.status === 401) throw new Error('UNAUTHORIZED');
       if (got.status !== 200) throw new Error(httpErrorCode(got));
+      if (epoch !== syncEpoch || key !== syncCfg.key) return;
       const merged = S.mergeStates(state, got.data.state);
       const mergedJson = H.stableJson(syncPayload(merged));
       const remoteJson = got.data.state === null ? null : H.stableJson(got.data.state);
@@ -1194,6 +1220,7 @@ async function syncNow({ silent = false } = {}) {
         }
         if (put.status !== 200) throw new Error(httpErrorCode(put));
       }
+      if (epoch !== syncEpoch || key !== syncCfg.key) return;
       syncCfg.lastSyncAt = new Date().toISOString();
       saveSyncCfg();
       if (!S.save(state)) toast('მეხსიერება აივსო — წაშალე ძველი არხი ან გააკეთე ექსპორტი');
@@ -1207,6 +1234,7 @@ async function syncNow({ silent = false } = {}) {
     }
     throw new Error('SYNC_CONFLICT');
   } catch (error) {
+    if (epoch !== syncEpoch || key !== syncCfg.key) return;
     if (dirty) {
       S.save(state);
       render();
@@ -1265,6 +1293,7 @@ function flushSync() {
 let adding = false;
 async function addChannel(raw) {
   if (adding) return;
+  const epoch = stateEpoch;
   adding = true;
   const input = $('#add-input');
   const submitBtn = $('#add-form button[type="submit"]');
@@ -1276,6 +1305,7 @@ async function addChannel(raw) {
   setAddError('');
   try {
     const data = await api(raw);
+    if (epoch !== stateEpoch) return;
     if (!S.addChannel(state, data.channel)) {
       input.value = '';
       setAddError('ეს არხი უკვე დამატებულია.');
@@ -1284,7 +1314,6 @@ async function addChannel(raw) {
     S.addVideos(state, data.channel.id, data.items, { approximateDates: data.source === 'html' });
     persistNow();
     input.value = '';
-    adding = false;
     replayEnter();
     render(true);
     closeDialog(addDialog);
@@ -1312,11 +1341,22 @@ async function addChannel(raw) {
     submitBtn.disabled = false;
     submitBtn.removeAttribute('aria-busy');
     submitBtn.textContent = submitLabel;
+    if (epoch !== stateEpoch) render();
   }
 }
 
 async function refresh(force, retryIds = null) {
-  if (busy || !state.channels.length) return;
+  if (busy) {
+    const ids = retryIds && retryIds.size ? new Set(retryIds) : null;
+    if (!refreshPending) refreshPending = { force: !!force, retryIds: ids };
+    else {
+      refreshPending.force = refreshPending.force || !!force;
+      if (!ids) refreshPending.retryIds = null;
+      else if (refreshPending.retryIds) for (const id of ids) refreshPending.retryIds.add(id);
+    }
+    return;
+  }
+  if (!state.channels.length) return;
   if (!force && state.settings.lastRefreshAt && Date.now() - new Date(state.settings.lastRefreshAt).getTime() < TTL) {
     return;
   }
@@ -1342,7 +1382,7 @@ async function refresh(force, retryIds = null) {
     if (renderTimer) return;
     renderTimer = setTimeout(() => {
       renderTimer = null;
-      if (epoch === stateEpoch) render();
+      if (epoch === stateEpoch) renderVideos();
     }, 120);
   };
   const markFailed = (channel) => {
@@ -1394,8 +1434,12 @@ async function refresh(force, retryIds = null) {
     refreshProgress = '';
     busy = false;
   }
+  const pending = refreshPending;
+  refreshPending = null;
   if (epoch !== stateEpoch) {
     // state was replaced (import/reset) while we were in flight — do not touch it
+    render();
+    if (pending) refresh(pending.force, pending.retryIds);
     return;
   }
   if (succeeded > 0 || failures.length === 0) state.settings.lastRefreshAt = new Date().toISOString();
@@ -1409,6 +1453,7 @@ async function refresh(force, retryIds = null) {
   } else if (state.channels.length) {
     toast('განახლებულია');
   }
+  if (pending) refresh(pending.force, pending.retryIds);
 }
 
 $('#add-form').addEventListener('submit', (event) => {
@@ -1647,7 +1692,6 @@ function syncFilterUi() {
 }
 
 function openFilterDialog() {
-  syncFilterUi();
   openDialog(filterDialog);
   syncFilterUi();
   requestAnimationFrame(() => {
@@ -1754,6 +1798,7 @@ $('#sync-now').addEventListener('click', () => {
     return;
   }
   if (value !== syncCfg.key) {
+    syncEpoch++;
     syncCfg = { key: value, lastSyncAt: null };
     saveSyncCfg();
   }
@@ -1763,6 +1808,7 @@ $('#sync-now').addEventListener('click', () => {
 $('#sync-key').addEventListener('change', (event) => {
   const value = event.target.value.trim();
   if (value === syncCfg.key) return;
+  syncEpoch++;
   syncCfg = { key: value, lastSyncAt: null };
   saveSyncCfg();
   updateSyncUi();
@@ -1770,6 +1816,7 @@ $('#sync-key').addEventListener('change', (event) => {
 });
 
 $('#sync-off').addEventListener('click', () => {
+  syncEpoch++;
   clearTimeout(syncTimer);
   syncTimer = null;
   pendingSync = false;
@@ -1907,6 +1954,7 @@ async function handleRecovery() {
   history.replaceState(null, '', location.pathname);
   try {
     const user = await C.getUser(CLOUD, tok.access_token);
+    cloudEpoch++;
     cloud = C.toSession({ access_token: tok.access_token, refresh_token: tok.refresh_token, user });
     cloud.lastSyncAt = null;
     saveCloud();
@@ -1952,6 +2000,7 @@ $('#import').addEventListener('change', async (event) => {
     if (!data || !Array.isArray(data.channels)) throw new Error('SHAPE');
     if (state.channels.length && !confirm('იმპორტი ჩაანაცვლებს არსებულ არხებს და ისტორიას. გავაგრძელო?')) return;
     const before = state.channels.length;
+    resetChannelFilters();
     cancelPersist();
     stateEpoch++;
     state = S.importState(data, state.settings);
@@ -1971,6 +2020,7 @@ $('#import').addEventListener('change', async (event) => {
 
 $('#reset').addEventListener('click', () => {
   if (!confirm('ყველა არხი და ისტორია წაიშლება. დარწმუნებული ხარ?')) return;
+  resetChannelFilters();
   cancelPersist();
   stateEpoch++;
   S.clear();
@@ -1998,6 +2048,7 @@ document.addEventListener('keydown', (event) => {
     return;
   }
   if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+  if ([addDialog, channelDialog, groupDialog, playerDialog, filterDialog].some((d) => d && d.open) || !$('#settings').hidden) return;
   if (event.key === '/') { event.preventDefault(); openSearch(); return; }
   if (event.code === 'KeyR' || event.key.toLowerCase() === 'r') { refresh(true); return; }
   if ((event.code === 'KeyM' || event.key.toLowerCase() === 'm') && state.settings.view !== 'saved' && S.unread(state, state.settings.channel) > 0) {
