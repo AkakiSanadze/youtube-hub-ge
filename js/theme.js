@@ -31,7 +31,6 @@ function init() {
       apply(input.value);
     });
   }
-  apply(initial);
 }
 
 let initial = 'system';

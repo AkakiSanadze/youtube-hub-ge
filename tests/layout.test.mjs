@@ -240,6 +240,19 @@ test('video filters dialog offers type, duration and sort controls', () => {
   assert.match(css, /\.filter-btn\[aria-pressed="true"\]\{/);
 });
 
+test('narrow desktop toolbar compacts and small mobile keeps one row', () => {
+  const css = read('css/style.css');
+  assert.match(css, /@media\(min-width:981px\) and \(max-width:1108px\)\s*\{[\s\S]*?\.toolbar-action \.btn-label\{display:none\}/);
+  assert.match(css, /@media\(max-width:360px\)\s*\{\s*\.switch-label-short\{display:none\}/);
+  assert.match(css, /\.brand-name\{[^}]*overflow:hidden;text-overflow:ellipsis/);
+});
+
+test('skip link target is focusable and compact filter keeps an accessible name', () => {
+  const html = read('index.html');
+  assert.match(html, /<main id="feed" tabindex="-1">/);
+  assert.match(html, /id="filter-toggle"[^>]*aria-label="ფილტრი"/);
+});
+
 test('list view thumbnails stay inside their column', () => {
   const css = read('css/style.css');
   assert.match(css, /\.grid\.is-list \.shot\{[^}]*width:100%/);

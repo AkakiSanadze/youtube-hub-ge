@@ -88,6 +88,15 @@ test('settings offer an explicit three-way theme control', () => {
   }
 });
 
+test('theme bootstrap is render-blocking on every HTML page', () => {
+  for (const file of ['index.html', 'offline.html', '404.html']) {
+    const html = read(file);
+    const tag = html.match(/<script[^>]+src="(?:\/)?js\/theme\.js[^"]*"[^>]*>/);
+    assert.ok(tag, `${file}: theme script missing`);
+    assert.ok(!tag[0].includes('defer'), `${file}: theme script must not be deferred`);
+  }
+});
+
 test('manifest is installable and matches the dark theme', () => {
   const m = JSON.parse(read('manifest.json'));
   assert.equal(m.display, 'standalone');
@@ -101,18 +110,22 @@ test('manifest is installable and matches the dark theme', () => {
 test('service worker precaches every local asset index.html references', () => {
   const html = read('index.html');
   const sw = read('sw.js');
-  const refs = [...html.matchAll(/(?:href|src)="([^"#?]+)"/g)]
-    .map((m) => m[1])
-    .filter((u) => !/^(https?:|data:|\/\/)/.test(u));
+  const refs = [
+    ...[...html.matchAll(/(?:href|src)="([^"#?]+)"/g)].map((m) => m[1]),
+    ...JSON.parse(read('manifest.json')).icons.map((icon) => icon.src)
+  ].filter((u) => !/^(https?:|data:|\/\/)/.test(u));
   const missing = refs.filter((u) => !sw.includes(`'/${u.replace(/^\.\//, '')}'`));
   assert.equal(missing.length, 0, `not precached by sw.js: ${missing.join(', ')}`);
 });
 
-test('service worker cache name is ytk-v37 and ignores search params offline', () => {
+test('service worker cache name is ytk-v38 and ignores search params offline', () => {
   const sw = read('sw.js');
   const m = sw.match(/^const CACHE = '([^']+)';$/m);
-  assert.equal(m && m[1], 'ytk-v37');
+  assert.equal(m && m[1], 'ytk-v38');
   assert.match(sw, /caches\.match\(event\.request,\s*\{\s*ignoreSearch:\s*true\s*\}\)/);
+  assert.match(sw, /cache\.addAll\(SHELL\)/);
+  assert.doesNotMatch(sw, /Promise\.allSettled\(SHELL/);
+  assert.match(sw, /cache\.put\(url\.pathname, copy\)/);
 });
 
 test('service worker precaches the cloud client modules', () => {

@@ -19,7 +19,7 @@ img{display:block}
 button{color:inherit}
 button,input{font:inherit}
 
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
 .skip{position:absolute;left:-9999px;top:8px;z-index:60;background:var(--accent);color:var(--accent-ink);padding:10px 16px;border-radius:var(--radius-sm);font-weight:700;text-decoration:none}
 .skip:focus{left:8px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -40,7 +40,7 @@ button,input{font:inherit}
 .brand{display:flex;flex-direction:column;min-width:0;background:none;border:0;padding:0;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .brand:hover .brand-name,.brand:focus-visible .brand-name{color:var(--accent-text)}
 .kicker{font-size:.68rem;font-weight:800;letter-spacing:.26em;text-transform:uppercase;color:var(--accent-text)}
-.brand-name{font-size:1rem;font-weight:800;white-space:nowrap}
+.brand-name{font-size:1.2rem;font-weight:800;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-tools{margin-left:auto;display:flex;align-items:center;gap:var(--s2)}
 
 /* ── ღილაკები ───────────────────────────────────────────── */
@@ -257,7 +257,7 @@ button,input{font:inherit}
 }
 .switch input:checked + .switch-track{background:var(--accent);border-color:var(--accent)}
 .switch input:checked + .switch-track::after{transform:translateX(16px);background:var(--accent-ink)}
-.switch input:focus-visible + .switch-track{outline:3px solid var(--accent);outline-offset:2px}
+.switch input:focus-visible + .switch-track{outline:3px solid var(--focus-ring);outline-offset:2px}
 .switch:has(input:checked) .n{background:var(--accent);color:var(--accent-ink)}
 
 .toolbar-search{position:relative;display:flex;align-items:center;min-width:0}
@@ -506,7 +506,7 @@ button,input{font:inherit}
 .theme-seg input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .theme-seg span{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:7px;font-size:.78rem;font-weight:700;color:var(--text-muted)}
 .theme-seg input:checked + span{background:var(--panel-2);color:var(--text)}
-.theme-seg input:focus-visible + span{outline:3px solid var(--accent);outline-offset:1px}
+.theme-seg input:focus-visible + span{outline:3px solid var(--focus-ring);outline-offset:1px}
 
 /* ── ტოსტი ──────────────────────────────────────────────── */
 .toast{
@@ -538,6 +538,12 @@ button,input{font:inherit}
 .foot{border-top:1px solid var(--line);color:var(--text-dim);font-size:.75rem;text-align:center;padding:var(--s4);padding-bottom:calc(var(--s4) + env(safe-area-inset-bottom,0px))}
 
 /* ── მობილური / ტაბლეტი ─────────────────────────────────── */
+/* Narrow desktop: rail + full toolbar labels exceed the available width. */
+@media(min-width:981px) and (max-width:1108px){
+  .toolbar-action .btn-label{display:none}
+  .toolbar-action{padding:8px 12px}
+}
+
 @media(max-width:980px){
   .layout{display:block;padding:var(--s4);padding-top:var(--s3)}
   .rail{display:none}
@@ -588,6 +594,9 @@ button,input{font:inherit}
 }
 @media(max-width:560px){
   .feed-meta{font-size:.75rem;gap:6px}
+}
+@media(max-width:360px){
+  .switch-label-short{display:none}
 }
 @media(max-height:560px){.panel{max-height:76dvh;overflow:auto}}
 

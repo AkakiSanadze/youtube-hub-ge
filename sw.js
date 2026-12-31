@@ -1,4 +1,4 @@
-const CACHE = 'ytk-v37';
+const CACHE = 'ytk-v38';
 const SHELL = [
   '/',
   '/index.html',
@@ -16,6 +16,8 @@ const SHELL = [
   '/favicon/favicon-32x32.png',
   '/favicon/apple-touch-icon.png',
   '/favicon/icon-192.png',
+  '/favicon/icon-512.png',
+  '/favicon/icon-maskable-512.png',
   '/manifest.json',
   '/offline.html'
 ];
@@ -23,8 +25,8 @@ const SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    // Resilient install: one failing asset must not abort the whole SW install.
-    await Promise.allSettled(SHELL.map((u) => cache.add(u)));
+    // Atomic install: keep the previous working shell if any asset fails.
+    await cache.addAll(SHELL);
     self.skipWaiting();
   })());
 });
@@ -50,7 +52,7 @@ self.addEventListener('fetch', (event) => {
         if (response.ok) {
           const copy = response.clone();
           // waitUntil keeps the worker alive until the cache write finishes.
-          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)));
+          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(url.pathname, copy)));
         }
         return response;
       })
