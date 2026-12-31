@@ -31,9 +31,9 @@ module.exports = async function (req, res) {
   } catch (e) {
     const code = e && e.code ? e.code : '';
     if (code === 'CHANNEL_NOT_FOUND') return send(404, { error: code }, 'no-store');
-    if (code === 'CHANNEL_LOOKUP_FAILED') return send(502, { error: code, status: e.extra && e.extra.status }, 'no-store');
+    if (code === 'CHANNEL_LOOKUP_FAILED') return send(502, { error: code, ...(e.extra && e.extra.status ? { status: e.extra.status } : {}) }, 'no-store');
     if (code === 'UPSTREAM_TIMEOUT') return send(504, { error: code }, 'no-store');
-    if (code === 'FEED_FAILED') return send(502, { error: code, status: e.extra && e.extra.status }, 'no-store');
+    if (code === 'FEED_FAILED') return send(502, { error: code, ...(e.extra && e.extra.status ? { status: e.extra.status } : {}) }, 'no-store');
     if (code === 'FEED_INVALID') return send(502, { error: code }, 'no-store');
     const message = e && e.message ? e.message : '';
     if (/^(EMPTY|BAD_)/.test(message)) return send(400, { error: message }, 'no-store');
