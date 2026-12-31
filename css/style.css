@@ -225,7 +225,7 @@ button,input{font:inherit}
 
 /* ── ხელსაწყოების ზოლი (sticky) ─────────────────────────── */
 .toolbar{
-  position:sticky;top:calc(var(--header-h) + env(safe-area-inset-top,0px));z-index:12;
+  position:sticky;top:calc(var(--header-h) + env(safe-area-inset-top,0px) + var(--check-h));z-index:12;
   display:grid;grid-template-columns:auto minmax(160px,1fr) auto;align-items:center;gap:var(--s3);
   margin:0 0 var(--s4);padding:8px 0;
   background:var(--bg);border-bottom:1px solid var(--line);
@@ -290,6 +290,40 @@ button,input{font:inherit}
 .status[hidden]{display:none}
 .status.empty{border-style:dashed;text-align:center;color:var(--text-muted);display:grid;gap:var(--s3);justify-items:center;padding:var(--s8) var(--s4)}
 .status-actions{display:flex;gap:var(--s2);justify-content:center;flex-wrap:wrap}
+
+/* ── შემოწმების ზოლი — ყოველთვის ხილული, სათაურის ქვეშ ────── */
+.checkbar{
+  position:sticky;top:calc(var(--header-h) + env(safe-area-inset-top,0px));z-index:13;
+  display:flex;align-items:center;gap:8px;height:var(--check-h);
+  margin:0 0 var(--s3);padding:0 2px;background:var(--bg);
+  border-bottom:1px solid var(--line);overflow:hidden;
+}
+.checkbar-ico{display:inline-flex;flex:none;color:var(--text-muted)}
+.checkbar-text{
+  flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:.76rem;font-weight:700;color:var(--text-muted);
+}
+.checkbar-count{
+  flex:none;padding:1px 8px;border-radius:999px;border:1px solid var(--line);
+  background:var(--accent-soft);color:var(--accent-text);
+  font-size:.7rem;font-weight:800;font-variant-numeric:tabular-nums;
+}
+.checkbar-track{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--panel-2);overflow:hidden}
+.checkbar-fill{display:block;height:100%;width:100%;background:var(--line-strong);transition:width .35s var(--ease),background .2s}
+.checkbar[data-state="idle"] .checkbar-ico{color:var(--accent-text)}
+.checkbar[data-state="idle"] .checkbar-fill{background:var(--accent);opacity:.45}
+.checkbar[data-state="checking"]{background-image:linear-gradient(90deg,var(--accent-soft),transparent 75%)}
+.checkbar[data-state="checking"] .checkbar-ico{color:var(--accent-text)}
+.checkbar[data-state="checking"] .checkbar-ico .icon{animation:spin .9s linear infinite}
+.checkbar[data-state="checking"] .checkbar-text{color:var(--text)}
+.checkbar[data-state="checking"] .checkbar-count{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.checkbar[data-state="checking"] .checkbar-fill{
+  background:linear-gradient(90deg,var(--accent),#ffd88f,var(--accent));
+  background-size:220% 100%;animation:checkflow 1.1s linear infinite;
+}
+.checkbar[data-state="error"] .checkbar-ico,.checkbar[data-state="error"] .checkbar-text{color:var(--danger)}
+.checkbar[data-state="error"] .checkbar-fill{background:var(--danger);opacity:.7}
+@keyframes checkflow{from{background-position-x:0}to{background-position-x:-220%}}
 
 /* ── ვიდეო-კედელი ───────────────────────────────────────── */
 .grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--s4);grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
@@ -539,7 +573,7 @@ button,input{font:inherit}
 
 /* ── მობილური / ტაბლეტი ─────────────────────────────────── */
 /* Narrow desktop: rail + full toolbar labels exceed the available width. */
-@media(min-width:981px) and (max-width:1108px){
+@media(min-width:981px) and (max-width:1140px){
   .toolbar-action .btn-label{display:none}
   .toolbar-action{padding:8px 12px}
 }
@@ -547,10 +581,11 @@ button,input{font:inherit}
 @media(max-width:980px){
   .layout{display:block;padding:var(--s4);padding-top:var(--s3)}
   .rail{display:none}
+  .checkbar{margin:0 calc(0px - var(--s4)) var(--s3);padding:0 var(--s4)}
   .feed-head{margin-bottom:var(--s3)}
   .feed-tab{padding:8px 12px;font-size:.95rem}
   .toolbar{
-    top:calc(var(--header-h) + env(safe-area-inset-top,0px));
+    top:calc(var(--header-h) + env(safe-area-inset-top,0px) + var(--check-h));
     display:flex;flex-wrap:wrap;gap:var(--s2);
     margin:0 calc(0px - var(--s4)) var(--s3);padding:8px var(--s4);
     background:var(--topbar-bg);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
@@ -597,6 +632,7 @@ button,input{font:inherit}
 }
 @media(max-width:360px){
   .switch-label-short{display:none}
+  .checkbar-when{display:none}
 }
 @media(max-height:560px){.panel{max-height:76dvh;overflow:auto}}
 

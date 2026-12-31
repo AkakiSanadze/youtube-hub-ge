@@ -29,6 +29,20 @@ export function relTime(iso, nowMs = Date.now()) {
   return new Date(ts).toLocaleDateString('ka-GE');
 }
 
+// iPhone/iPad Safari (including the home-screen PWA) only starts a YouTube
+// embed from a tap when the player document was already loaded before the tap.
+// CriOS/FxiOS/EdgiOS on iOS are WebKit too but keep their own embeds; desktop
+// Safari (MacIntel, no touch) is excluded on purpose.
+export function isIosSafari(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  if (!nav) return false;
+  const vendor = String(nav.vendor || '');
+  const ua = String(nav.userAgent || '');
+  const platform = String(nav.platform || '');
+  if (!/Apple/i.test(vendor)) return false;
+  if (/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua)) return false;
+  return /^iP/.test(platform) || (platform === 'MacIntel' && Number(nav.maxTouchPoints) > 1);
+}
+
 export function formatDuration(raw) {
   const total = Math.floor(Number(raw));
   if (!Number.isFinite(total) || total <= 0) return '';

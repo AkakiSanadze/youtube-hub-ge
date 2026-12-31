@@ -29,6 +29,20 @@ test('relTime shows future premieres as their date, not as recent', () => {
   assert.match(got, /\d/);
 });
 
+test('isIosSafari detects iPhone/iPad Safari but not iOS Chrome or desktop Safari', () => {
+  const iphone = { vendor: 'Apple Computer, Inc.', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 };
+  const ipadDesktopUa = { vendor: 'Apple Computer, Inc.', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 5 };
+  const iosChrome = { vendor: 'Apple Computer, Inc.', userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) CriOS/130.0 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 };
+  const macSafari = { vendor: 'Apple Computer, Inc.', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', platform: 'MacIntel', maxTouchPoints: 0 };
+  const android = { vendor: 'Google Inc.', userAgent: 'Mozilla/5.0 (Linux; Android 15) Chrome/130.0 Mobile Safari/537.36', platform: 'Linux armv8l', maxTouchPoints: 5 };
+  assert.equal(H.isIosSafari(iphone), true);
+  assert.equal(H.isIosSafari(ipadDesktopUa), true);
+  assert.equal(H.isIosSafari(iosChrome), false);
+  assert.equal(H.isIosSafari(macSafari), false);
+  assert.equal(H.isIosSafari(android), false);
+  assert.equal(H.isIosSafari(null), false);
+});
+
 test('createDebouncer coalesces calls and flushes immediately on now()', async () => {
   const calls = [];
   const debounced = H.createDebouncer(() => calls.push('save'), 20);

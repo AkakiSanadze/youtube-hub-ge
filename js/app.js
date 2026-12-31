@@ -80,7 +80,7 @@ function saveSyncCfg() {
 }
 let busy = false;
 let refreshPending = null;
-let refreshProgress = '';
+let checkState = { active: false, done: 0, total: 0, failed: 0 };
 // Current paged render window. Filter changes reset it to PAGE_SIZE so even a
 // 100+ channel library never builds thousands of cards at once.
 let shownCount = H.PAGE_SIZE;
@@ -154,6 +154,55 @@ function setStatus(msg, kind, actions = []) {
   }
   box.hidden = !msg && !actions.length;
   box.classList.toggle('empty', kind === 'empty');
+}
+
+// Always-visible checking strip under the topbar: animated progress while a
+// refresh runs, calm summary (last check, failures) when idle.
+function syncCheckbar() {
+  const bar = $('#checkbar');
+  if (!bar) return;
+  const use = $('#checkbar-ico-use');
+  const main = $('#checkbar-main');
+  const when = $('#checkbar-when');
+  const count = $('#checkbar-count');
+  const fill = $('#checkbar-fill');
+  const setIcon = (id) => { if (use) use.setAttribute('href', `#${id}`); };
+  const setText = (head, tail = '') => {
+    main.textContent = head;
+    when.textContent = tail;
+  };
+  if (checkState.active) {
+    bar.dataset.state = 'checking';
+    bar.setAttribute('aria-busy', 'true');
+    setText('მოწმდება ვიდეოები…');
+    count.hidden = !checkState.total;
+    count.textContent = `${checkState.done}/${checkState.total}`;
+    const pct = checkState.total ? Math.round((checkState.done / checkState.total) * 100) : 0;
+    fill.style.width = `${Math.max(4, pct)}%`;
+    setIcon('i-refresh');
+    return;
+  }
+  bar.removeAttribute('aria-busy');
+  bar.dataset.state = checkState.failed ? 'error' : 'idle';
+  count.hidden = true;
+  fill.style.width = '100%';
+  if (!state.channels.length) {
+    setText('არხები ჯერ არ არის — დაამატე პირველი');
+    setIcon('i-plus');
+    return;
+  }
+  const refreshed = state.settings.lastRefreshAt ? H.relTime(state.settings.lastRefreshAt) : '';
+  const whenText = refreshed ? ` · განახლდა ${refreshed}` : '';
+  if (checkState.failed) {
+    setText(`${checkState.failed} არხი ვერ ჩაიტვირთა`, whenText);
+    setIcon('i-x');
+  } else if (refreshed) {
+    setText('ყველა არხი შემოწმებულია', whenText);
+    setIcon('i-check');
+  } else {
+    setText('ჯერ არ განახლებულა');
+    setIcon('i-refresh');
+  }
 }
 
 function setAddError(msg) {
@@ -434,7 +483,20 @@ function stopPlayerFrame() {
   activePlayer = null;
   const frame = $('#player-frame');
   const current = frame && frame.getAttribute('src');
-  if (current && current !== 'about:blank') frame.src = 'about:blank';
+  if (!current || current === 'about:blank') return;
+  if (PREPARED_PLAYER && preparedReady && !preparedFailed) {
+    // Keep the already-loaded player document alive: the next tap must be able
+    // to start playback from the gesture without reloading the iframe.
+    ytCommand('stopVideo');
+    schedulePrime();
+    return;
+  }
+  frame.src = 'about:blank';
+  preparedDocId = '';
+  preparedVideoId = '';
+  preparedReady = false;
+  stopYtHandshake();
+  schedulePrime();
 }
 const railQuery = window.matchMedia('(min-width: 981px)');
 function syncRailUi() {
@@ -470,6 +532,170 @@ $('#rail-close').addEventListener('click', () => {
 });
 let activePlayerUrl = '';
 let activePlayer = null;
+// iPhone/iPad Safari refuses a YouTube embed started in the same tick as the tap
+// unless the player document was ALREADY loaded before the tap. So on iOS Safari
+// the dialog's iframe is primed (hidden in the closed dialog) with the top
+// visible video and driven over the embed's postMessage wire (enablejsapi=1);
+// a tap then just posts playVideo/loadVideoById inside the gesture. Everywhere
+// else the iframe is still created on tap with autoplay=1.
+const PREPARED_PLAYER = H.isIosSafari();
+const YT_EMBED = 'https://www.youtube-nocookie.com/embed/';
+const playerFrame = $('#player-frame');
+let ytBridge = null;
+let preparedDocId = '';
+let preparedVideoId = '';
+let preparedReady = false;
+let preparedFailed = false;
+let primeTimer = null;
+
+function embedUrl(id, { autoplay = false, jsapi = false } = {}) {
+  const params = new URLSearchParams();
+  params.set('autoplay', autoplay ? '1' : '0');
+  params.set('rel', '0');
+  params.set('playsinline', '1');
+  if (jsapi) params.set('enablejsapi', '1');
+  return `${YT_EMBED}${encodeURIComponent(id)}?${params}`;
+}
+
+function ytPost(message) {
+  if (!playerFrame || !playerFrame.contentWindow) return;
+  try { playerFrame.contentWindow.postMessage(JSON.stringify(message), '*'); } catch (_) {}
+}
+
+function ytCommand(func, args = []) {
+  if (!PREPARED_PLAYER || !ytBridge || !ytBridge.ready) return false;
+  ytPost({ event: 'command', func, args, id: ytBridge.id });
+  return true;
+}
+
+function stopYtHandshake() {
+  if (!ytBridge) return;
+  clearInterval(ytBridge.askTimer);
+  clearTimeout(ytBridge.giveUp);
+  ytBridge = null;
+}
+
+// The embed ignores anything sent before its own script ran, and only reports
+// readiness after the parent says it is listening — retry until it answers.
+function startYtHandshake() {
+  stopYtHandshake();
+  const bridge = { id: 1, ready: false, askTimer: 0, giveUp: 0 };
+  ytBridge = bridge;
+  preparedReady = false;
+  preparedFailed = false;
+  const ask = () => {
+    if (ytBridge !== bridge || bridge.ready) return;
+    ytPost({ event: 'listening', id: bridge.id, channel: 'widget' });
+  };
+  ask();
+  bridge.askTimer = setInterval(ask, 500);
+  bridge.giveUp = setTimeout(() => {
+    if (ytBridge !== bridge || bridge.ready) return;
+    stopYtHandshake();
+    preparedFailed = true;
+  }, 15000);
+}
+
+function onYtMessage(event) {
+  if (!PREPARED_PLAYER || !ytBridge || !playerFrame) return;
+  if (event.source !== playerFrame.contentWindow) return;
+  let host = '';
+  try { host = new URL(event.origin).hostname; } catch (_) { return; }
+  if (!/(^|\.)youtube(-nocookie)?\.com$/.test(host)) return;
+  let data = event.data;
+  if (typeof data === 'string') {
+    try { data = JSON.parse(data); } catch (_) { return; }
+  }
+  if (!data || typeof data !== 'object') return;
+  if (data.id !== undefined && data.id !== null && String(data.id) !== String(ytBridge.id)) return;
+  const bridge = ytBridge;
+  if (bridge.ready) return;
+  bridge.ready = true;
+  clearInterval(bridge.askTimer);
+  clearTimeout(bridge.giveUp);
+  preparedReady = true;
+  preparedDocId = preparedVideoId;
+  // A tap that happened while the document was still loading: start it now.
+  if (playerDialog.open && activePlayer) {
+    if (preparedVideoId !== activePlayer.video.id) {
+      ytCommand('loadVideoById', [activePlayer.video.id]);
+      preparedVideoId = activePlayer.video.id;
+    } else {
+      ytCommand('playVideo');
+    }
+  }
+}
+window.addEventListener('message', onYtMessage);
+
+function onPlayerFrameLoad() {
+  if (!PREPARED_PLAYER || !playerFrame) return;
+  const src = playerFrame.getAttribute('src');
+  if (!src || src === 'about:blank') return;
+  startYtHandshake();
+}
+if (playerFrame) playerFrame.addEventListener('load', onPlayerFrameLoad);
+
+function firstVisibleVideoId() {
+  const shots = document.querySelectorAll('#videos .shot[data-video-id]');
+  if (!shots.length) return '';
+  const bar = document.querySelector('.toolbar');
+  const floor = bar ? bar.getBoundingClientRect().bottom : 0;
+  for (const shot of shots) {
+    const rect = shot.getBoundingClientRect();
+    if (rect.bottom > floor + 24 && rect.top < innerHeight) return shot.dataset.videoId || '';
+  }
+  return shots[0].dataset.videoId || '';
+}
+
+function primePlayer() {
+  if (!PREPARED_PLAYER || !playerFrame || playerDialog.open) return;
+  if (!state.channels.length || !navigator.onLine || preparedFailed) return;
+  if (!preparedDocId) {
+    const first = firstVisibleVideoId();
+    if (!first) return;
+    preparedDocId = first;
+    preparedVideoId = first;
+    preparedReady = false;
+    playerFrame.src = embedUrl(first, { jsapi: true });
+    return;
+  }
+  if (!preparedReady) return;
+  const next = firstVisibleVideoId();
+  if (next && next !== preparedVideoId) {
+    preparedVideoId = next;
+    ytCommand('cueVideoById', [next]);
+  }
+}
+
+function schedulePrime() {
+  if (!PREPARED_PLAYER) return;
+  clearTimeout(primeTimer);
+  primeTimer = setTimeout(() => { primeTimer = null; primePlayer(); }, 320);
+}
+addEventListener('scroll', schedulePrime, { passive: true });
+
+function openPlayerFrame(video) {
+  if (!playerFrame) return;
+  if (PREPARED_PLAYER) {
+    if (preparedReady && !preparedFailed) {
+      if (preparedVideoId === video.id) ytCommand('playVideo');
+      else {
+        ytCommand('loadVideoById', [video.id]);
+        preparedVideoId = video.id;
+      }
+      return;
+    }
+    const src = playerFrame.getAttribute('src');
+    if (!preparedFailed && preparedDocId === video.id && src && src !== 'about:blank') return;
+    preparedDocId = video.id;
+    preparedVideoId = video.id;
+    preparedReady = false;
+    playerFrame.src = embedUrl(video.id, { autoplay: true, jsapi: true });
+    return;
+  }
+  playerFrame.src = embedUrl(video.id, { autoplay: true });
+}
+
 function openPlayer(channel, video) {
   const safeId = encodeURIComponent(video.id);
   activePlayerUrl = `https://www.youtube.com/watch?v=${safeId}`;
@@ -478,8 +704,8 @@ function openPlayer(channel, video) {
   $('#player-title').textContent = video.title;
   $('#player-channel').textContent = channel.title;
   $('#player-open').href = activePlayerUrl;
-  $('#player-frame').src = `https://www.youtube-nocookie.com/embed/${safeId}?autoplay=1&rel=0`;
   openDialog(playerDialog);
+  openPlayerFrame(video);
   syncPlayerSeen();
   requestAnimationFrame(() => $('#player-close').focus());
 }
@@ -664,6 +890,7 @@ function buildCard(channel, video, index) {
   const watch = `https://www.youtube.com/watch?v=${safeId}`;
 
   const shot = el('a', 'shot');
+  shot.dataset.videoId = video.id;
   shot.href = watch;
   shot.target = '_blank';
   shot.rel = 'noopener noreferrer';
@@ -825,6 +1052,7 @@ function renderVideos(resetPaging = false) {
   list.append(frag);
   if (page.hasMore) list.append(makeMoreRow(page.total - shownCount));
   setupMoreObserver(page.hasMore);
+  schedulePrime();
 
   if (!rows.length) {
     if (state.settings.view === 'saved') {
@@ -844,7 +1072,7 @@ function renderVideos(resetPaging = false) {
       setStatus(msg, 'empty', [{ label: 'ფილტრების გასუფთავება', onClick: resetFilters }]);
     }
   } else {
-    setStatus(busy ? (refreshProgress || 'იტვირთება…') : '');
+    setStatus('');
   }
 }
 
@@ -903,6 +1131,7 @@ function render(resetPaging = false) {
     : (current ? current.title : 'ყველა არხი');
   const refreshed = state.settings.lastRefreshAt ? H.relTime(state.settings.lastRefreshAt) : '';
   $('#last-refresh').textContent = refreshed ? `განახლდა ${refreshed}` : 'ჯერ არ განახლებულა';
+  syncCheckbar();
   syncFilterUi();
   syncPlayerSeen();
   const isList = (state.settings.layout || 'grid') === 'list';
@@ -1369,8 +1598,8 @@ async function refresh(force, retryIds = null) {
   const refreshBtn = $('#refresh');
   refreshBtn.disabled = true;
   refreshBtn.setAttribute('aria-busy', 'true');
-  refreshProgress = `მოწმდება 0/${targets.length}…`;
-  setStatus(refreshProgress);
+  checkState = { active: true, done: 0, total: targets.length, failed: 0 };
+  syncCheckbar();
   renderVideos(); // skeleton tiles if there is nothing to show yet
 
   const failures = [];
@@ -1419,7 +1648,8 @@ async function refresh(force, retryIds = null) {
         changed = true;
       }
       done += ids.length;
-      refreshProgress = `მოწმდება ${Math.min(done, targets.length)}/${targets.length}…`;
+      checkState.done = Math.min(done, targets.length);
+      syncCheckbar();
       if (changed) persistSoon();
       queueRender();
     }
@@ -1431,7 +1661,8 @@ async function refresh(force, retryIds = null) {
     if (renderTimer) clearTimeout(renderTimer);
     refreshBtn.disabled = false;
     refreshBtn.removeAttribute('aria-busy');
-    refreshProgress = '';
+    checkState.active = false;
+    checkState.failed = failures.length;
     busy = false;
   }
   const pending = refreshPending;

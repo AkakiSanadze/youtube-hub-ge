@@ -113,6 +113,38 @@ test('inline player dialog and card media badges exist', () => {
   assert.match(css, /\.player-seen\[aria-pressed="true"\]\{/);
 });
 
+test('iOS Safari preloads the YouTube player document for one-tap playback', () => {
+  const app = read('js/app.js');
+  const helpers = read('js/helpers.js');
+  assert.match(helpers, /export function isIosSafari/);
+  assert.match(app, /const PREPARED_PLAYER = H\.isIosSafari\(\)/);
+  assert.match(app, /params\.set\('enablejsapi', '1'\)/);
+  assert.match(app, /'listening'/);
+  assert.match(app, /event: 'command'/);
+  assert.match(app, /ytCommand\('loadVideoById'/);
+  assert.match(app, /ytCommand\('cueVideoById'/);
+  assert.match(app, /params\.set\('playsinline', '1'\)/);
+  assert.match(app, /shot\.dataset\.videoId = video\.id/);
+});
+
+test('always-visible check strip shows progress and last check under the topbar', () => {
+  const html = read('index.html');
+  const app = read('js/app.js');
+  const css = read('css/style.css');
+  for (const id of ['checkbar', 'checkbar-ico-use', 'checkbar-text', 'checkbar-count', 'checkbar-fill']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.match(html, /id="checkbar-text"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(app, /function syncCheckbar\(\)/);
+  assert.match(app, /bar\.dataset\.state = 'checking'/);
+  assert.match(app, /ყველა არხი შემოწმებულია/);
+  assert.match(css, /\.checkbar\{[^}]*position:sticky/);
+  assert.match(css, /\.checkbar-track\{/);
+  assert.match(css, /\.checkbar\[data-state="checking"\] \.checkbar-fill\{/);
+  assert.match(css, /@keyframes checkflow\{/);
+  assert.match(css, /\.toolbar\{[^}]*var\(--check-h\)/);
+});
+
 test('settings expose sync controls wired to /api/sync', () => {
   const html = read('index.html');
   const app = read('js/app.js');
@@ -242,7 +274,7 @@ test('video filters dialog offers type, duration and sort controls', () => {
 
 test('narrow desktop toolbar compacts and small mobile keeps one row', () => {
   const css = read('css/style.css');
-  assert.match(css, /@media\(min-width:981px\) and \(max-width:1108px\)\s*\{[\s\S]*?\.toolbar-action \.btn-label\{display:none\}/);
+  assert.match(css, /@media\(min-width:981px\) and \(max-width:1140px\)\s*\{[\s\S]*?\.toolbar-action \.btn-label\{display:none\}/);
   assert.match(css, /@media\(max-width:360px\)\s*\{\s*\.switch-label-short\{display:none\}/);
   assert.match(css, /\.brand-name\{[^}]*overflow:hidden;text-overflow:ellipsis/);
 });
