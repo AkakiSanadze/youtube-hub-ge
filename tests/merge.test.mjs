@@ -161,6 +161,27 @@ test('mergeStates preserves seenIds/unseenIds on fresh device with empty videos 
   assert.deepEqual(merged.channels[0].unseenIds, ['v2']);
   assert.equal(merged.channels[0].overrideAt.v1, '2026-12-11T00:00:00.000Z');
   assert.equal(merged.channels[0].overrideAt.v2, '2026-12-12T00:00:00.000Z');
+
+  // The first partial refresh on that fresh device must not prune older overrides.
+  S.addVideos(merged, 'UC1', [{ id: 'v3', published: '2026-12-13T00:00:00Z' }]);
+  assert.deepEqual(merged.channels[0].seenIds, ['v1']);
+  assert.deepEqual(merged.channels[0].unseenIds, ['v2']);
+  assert.equal(merged.channels[0].overrideAt.v1, '2026-12-11T00:00:00.000Z');
+  assert.equal(merged.channels[0].overrideAt.v2, '2026-12-12T00:00:00.000Z');
+});
+
+test('mergeStates is deterministic for conflicting urls, saved owners and tied timestamps', () => {
+  const a = S.load();
+  const b = S.load();
+  S.addChannel(a, { id: 'UCX', title: 'Alpha', url: 'https://www.youtube.com/@alpha' });
+  S.addChannel(b, { id: 'UCX', title: 'Alpha', url: 'https://www.youtube.com/channel/UCX' });
+  S.addVideos(a, 'UCX', [{ id: 'v1', published: '2026-12-10T00:00:00Z' }]);
+  S.addVideos(b, 'UCX', [{ id: 'v2', published: '2026-12-10T00:00:00Z' }]);
+  a.saved = [{ videoId: 's1', channelId: 'C1', title: 'Saved', savedAt: '2026-12-10T00:00:00Z' }];
+  b.saved = [{ videoId: 's1', channelId: 'C2', title: 'Saved', savedAt: '2026-12-10T00:00:00Z' }, { videoId: 's2', channelId: 'C2', title: 'Saved 2', savedAt: '2026-12-10T00:00:00Z' }];
+  const ab = S.mergeStates(a, b);
+  const ba = S.mergeStates(b, a);
+  assert.deepEqual(slim(ab), slim(ba));
 });
 
 test('mergeStates resolves single-video seen/unseen toggles by timestamp and markChannelSeen wins', () => {

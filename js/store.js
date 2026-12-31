@@ -53,7 +53,7 @@ function normalizeGroupName(raw) {
   return String(raw || '').replace(/\s+/g, ' ').trim().slice(0, 40);
 }
 
-function normalizeTombstones(raw) {
+function normalizeIsoMap(raw, cap) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const entries = [];
   for (const [id, at] of Object.entries(raw)) {
@@ -63,9 +63,12 @@ function normalizeTombstones(raw) {
   }
   entries.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   const out = {};
-  for (const [id, iso] of entries.slice(0, TOMBSTONE_CAP)) out[id] = iso;
+  for (const [id, iso] of entries.slice(0, cap)) out[id] = iso;
   return out;
 }
+
+const normalizeTombstones = (raw) => normalizeIsoMap(raw, TOMBSTONE_CAP);
+const normalizeOverrides = (raw) => normalizeIsoMap(raw, OVERRIDE_CAP);
 
 function bumpAfter(nowIso, prevIso) {
   const clean = normalizeIso(nowIso) || new Date().toISOString();
@@ -74,7 +77,7 @@ function bumpAfter(nowIso, prevIso) {
   return Number.isFinite(ms) ? new Date(ms + 1).toISOString() : clean;
 }
 
-function normalizeIdList(raw, cap = OVERRIDE_CAP) {
+function normalizeIdList(raw, cap = OVERRIDE_CAP, overrideAt = {}) {
   if (!Array.isArray(raw)) return [];
   const seen = new Set();
   const out = [];
@@ -82,32 +85,22 @@ function normalizeIdList(raw, cap = OVERRIDE_CAP) {
     if (typeof id === 'string' && id && !seen.has(id)) {
       seen.add(id);
       out.push(id);
-      if (out.length >= cap) break;
     }
   }
-  return out;
-}
-
-function normalizeOverrides(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  const entries = [];
-  for (const [id, at] of Object.entries(raw)) {
-    if (typeof id !== 'string' || !id) continue;
-    const iso = normalizeIso(at);
-    if (iso) entries.push([id, iso]);
-  }
-  entries.sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-  const out = {};
-  for (const [id, iso] of entries.slice(0, OVERRIDE_CAP)) out[id] = iso;
-  return out;
+  out.sort((a, b) => {
+    const aa = overrideAt[a] || '';
+    const bb = overrideAt[b] || '';
+    return aa === bb ? 0 : aa < bb ? 1 : -1;
+  });
+  return out.slice(0, cap);
 }
 
 function normalizeChannel(raw) {
   if (!raw || typeof raw.id !== 'string' || !raw.id) return null;
-  const seenIds = normalizeIdList(raw.seenIds, OVERRIDE_CAP);
-  const seenSet = new Set(seenIds);
-  const unseenIds = normalizeIdList(raw.unseenIds, OVERRIDE_CAP).filter((id) => !seenSet.has(id));
   const overrideAt = normalizeOverrides(raw.overrideAt);
+  const seenIds = normalizeIdList(raw.seenIds, OVERRIDE_CAP, overrideAt);
+  const seenSet = new Set(seenIds);
+  const unseenIds = normalizeIdList(raw.unseenIds, OVERRIDE_CAP, overrideAt).filter((id) => !seenSet.has(id));
   return {
     id: raw.id,
     title: String(raw.title || raw.id).trim() || raw.id,
@@ -150,7 +143,7 @@ function normalizeVideo(raw) {
   };
 }
 
-const newestFirst = (a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0);
+const newestFirst = (a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 function normalizeSaved(raw) {
   if (!Array.isArray(raw)) return [];
@@ -303,10 +296,13 @@ export function save(state) {
     return true;
   } catch (_) {
     // საწყობი (≈5 MB) გაივსო — ძველ ქეშ-ვიდეოებს ვჭრით 20/არხამდე და ხელახლა ვცდილობთ.
-    // არხები, ჯგუფები და Watch Later უცვლელი რჩება.
-    if (!evictOldestVideos(state)) return false;
+    // არხები, ჯგუფები და Watch Later უცვლელი რჩება. ჩაწერის წარემატებაზე live state არ იცვლება.
+    const candidate = JSON.parse(JSON.stringify(state));
+    if (!evictOldestVideos(candidate)) return false;
     try {
-      localStorage.setItem(KEY, JSON.stringify(state));
+      localStorage.setItem(KEY, JSON.stringify(candidate));
+      state.videos = candidate.videos;
+      state.channels = candidate.channels;
       return true;
     } catch (_) {
       return false;
@@ -437,31 +433,34 @@ export function addVideos(state, id, items, opts = {}) {
     // every refresh — never overwrite a precise RSS timestamp with them.
     if (approximateDates && prev && prev.published) clean.published = prev.published;
     if (prev) {
+      if (!clean.published) clean.published = prev.published;
+      if (!clean.views) clean.views = prev.views;
       if (!clean.duration && prev.duration) clean.duration = prev.duration;
       if (prev.short) clean.short = true;
     }
     map.set(clean.id, clean);
   }
   state.videos[id] = [...map.values()].sort(newestFirst);
-  const c = state.channels.find((x) => x.id === id);
-  if (c) pruneOverrides([c], state.videos, state.saved);
 }
 
 export function markSeen(state, id, iso) {
   const c = state.channels.find((x) => x.id === id);
   const cleanIso = normalizeIso(iso);
   if (!c || !cleanIso) return;
-  if (!c.lastSeenAt || cleanIso > c.lastSeenAt) c.lastSeenAt = cleanIso;
-  c.seenIds = [];
-  c.unseenIds = [];
-  c.overrideAt = {};
+  if (!c.lastSeenAt || cleanIso > c.lastSeenAt) {
+    c.lastSeenAt = cleanIso;
+    c.seenIds = [];
+    c.unseenIds = [];
+    c.overrideAt = {};
+  }
 }
 
 export function markChannelSeen(state, id, nowIso = new Date().toISOString()) {
   const c = state.channels.find((x) => x.id === id);
   if (!c) return;
+  const now = normalizeIso(nowIso) || new Date().toISOString();
   const newest = (state.videos[id] || [])[0]?.published || '';
-  const target = newest && newest > nowIso ? newest : nowIso;
+  const target = newest && newest > now ? newest : now;
   markSeen(state, id, target);
 }
 
@@ -477,7 +476,7 @@ export function toggleSeen(state, channelId, videoId, nowIso = new Date().toISOS
   c.unseenIds = (c.unseenIds || []).filter((id) => id !== videoId);
   if (currentlyNew) {
     if (!c.lastSeenAt || v.published > c.lastSeenAt) c.seenIds.push(videoId);
-  } else if (c.lastSeenAt && v.published <= c.lastSeenAt) {
+  } else if ((c.lastSeenAt && v.published <= c.lastSeenAt) || (!c.lastSeenAt && !v.published)) {
     c.unseenIds.push(videoId);
   }
   const floor = newerIso(c.overrideAt[videoId], c.lastSeenAt);
@@ -579,7 +578,7 @@ function mergeChannel(a, b) {
   return {
     id: a.id,
     title: preferText(a.title, b.title) || a.id,
-    url: a.url || b.url,
+    url: preferText(a.url, b.url),
     ...mergeGroup(a, b),
     addedAt: newerIso(a.addedAt, b.addedAt) || '',
     lastSeenAt,
@@ -603,7 +602,7 @@ function mergeVideo(a, b) {
 
 function mergeSaved(a, b) {
   return {
-    channelId: a.channelId || b.channelId || '',
+    channelId: preferText(a.channelId, b.channelId),
     channelTitle: preferText(a.channelTitle, b.channelTitle) || 'არხი',
     videoId: a.videoId,
     title: preferText(a.title, b.title) || a.videoId,
@@ -688,7 +687,7 @@ export function mergeStates(local, remote) {
     .sort((a, b) => {
       const aa = a.savedAt || '';
       const bb = b.savedAt || '';
-      if (aa === bb) return 0;
+      if (aa === bb) return a.videoId < b.videoId ? -1 : a.videoId > b.videoId ? 1 : 0;
       return aa < bb ? 1 : -1;
     });
 

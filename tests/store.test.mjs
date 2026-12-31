@@ -272,6 +272,35 @@ test('toggleSeen can unmark a video older than lastSeenAt and markChannelSeen re
   assert.deepEqual(s.channels[0].unseenIds, []);
 });
 
+test('non-advancing markSeen preserves explicit unseen overrides', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', published: '2026-12-01T00:00:00Z' }]);
+  S.markSeen(s, 'UC1', '2026-12-12T00:00:00Z');
+  S.toggleSeen(s, 'UC1', 'v1', '2026-12-13T00:00:00Z');
+  assert.equal(S.unread(s), 1);
+  S.markSeen(s, 'UC1', '2026-12-05T00:00:00Z');
+  assert.equal(S.unread(s), 1);
+  assert.deepEqual(s.channels[0].unseenIds, ['v1']);
+});
+
+test('markChannelSeen compares normalized timestamps with the newest video', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', published: '2026-12-10T09:00:00Z' }]);
+  S.markChannelSeen(s, 'UC1', '2026-12-10T10:00:00+04:00');
+  assert.equal(S.unread(s), 0);
+});
+
+test('toggleSeen can explicitly unmark an undated video', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'Undated' }]);
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1[0]), false);
+  assert.equal(S.toggleSeen(s, 'UC1', 'v1', '2026-12-13T00:00:00Z'), true);
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1[0]), true);
+});
+
 test('importState sanitizes untrusted channel urls, thumbs, and invalid published dates', () => {
   const s = S.importState({
     channels: [{ id: 'UC1', url: 'https://evil.example/steal', title: 'X' }],
@@ -394,6 +423,45 @@ test('addVideos keeps known duration and short when incoming items lack them', (
   assert.equal(s.videos.UC1[0].title, 'a2');
   S.addVideos(s, 'UC1', [{ id: 'v1', title: 'a2', published: '2026-12-02T00:00:00Z', duration: 400 }]);
   assert.equal(s.videos.UC1[0].duration, 400);
+});
+
+test('addVideos keeps known published and views when incoming items lack them', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'old', published: '2026-12-02T00:00:00Z', views: 500 }]);
+  S.addVideos(s, 'UC1', [{ id: 'v1', title: 'new' }]);
+  assert.equal(s.videos.UC1[0].published, '2026-12-02T00:00:00.000Z');
+  assert.equal(s.videos.UC1[0].views, 500);
+  assert.equal(s.videos.UC1[0].title, 'new');
+});
+
+test('save quota eviction is atomic when the retry also fails', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', Array.from({ length: 30 }, (_, i) => ({ id: 'v' + i, published: '2026-12-02T00:00:00Z' })));
+  const realSet = localStorage.setItem;
+  localStorage.setItem = () => { throw new Error('quota'); };
+  try {
+    assert.equal(S.save(s), false);
+    assert.equal(s.videos.UC1.length, 30);
+  } finally {
+    localStorage.setItem = realSet;
+  }
+});
+
+test('seen override cap keeps the newest ids after save and load', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', Array.from({ length: 250 }, (_, i) => ({ id: 'v' + i, published: '2026-12-02T00:00:00Z' })));
+  for (let i = 0; i < 250; i++) S.toggleSeen(s, 'UC1', 'v' + i, new Date(Date.UTC(2026, 11, 3, 0, 0, i)).toISOString());
+  assert.equal(S.unread(s), 0);
+  assert.equal(S.save(s), true);
+  const loaded = S.load();
+  assert.equal(loaded.channels[0].seenIds.length, 200);
+  assert.ok(loaded.channels[0].seenIds.includes('v249'));
+  assert.ok(!loaded.channels[0].seenIds.includes('v49'));
+  assert.equal(S.unread(loaded), 50);
+  localStorage.removeItem('ytk.v1');
 });
 
 test('toggleSaved snapshots duration and short', () => {
