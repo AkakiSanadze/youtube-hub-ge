@@ -44,10 +44,16 @@ const light = hexVars(cssBlock(tokens, /^html\[data-theme="light"\]$/));
 for (const [name, vars] of [['dark', dark], ['light', light]]) {
   test(`${name} theme secondary text meets WCAG AA`, () => {
     for (const fg of ['text-muted', 'text-dim']) {
-      for (const bg of ['bg', 'panel']) {
+      for (const bg of ['bg', 'panel', 'panel-2']) {
         const ratio = contrast(vars[fg], vars[bg]);
         assert.ok(ratio >= 4.5, `${name}: --${fg} on --${bg} = ${ratio.toFixed(2)}:1`);
       }
+    }
+  });
+  test(`${name} theme focus ring meets non-text contrast`, () => {
+    for (const bg of ['bg', 'panel', 'panel-2']) {
+      const ratio = contrast(vars['focus-ring'], vars[bg]);
+      assert.ok(ratio >= 3, `${name}: --focus-ring on --${bg} = ${ratio.toFixed(2)}:1`);
     }
   });
 }

@@ -24,8 +24,9 @@
   --line-strong:#4a3f28;
   --text:#f3ecdd;
   --text-muted:#b3a892;
-  --text-dim:#90856f;
+  --text-dim:#968b75;
   --accent:#f0a63c;
+  --focus-ring:#f0a63c;
   --accent-ink:#1d1405;
   --accent-text:#f0a63c;
   --accent-soft:rgba(240,166,60,.14);
@@ -57,6 +58,7 @@ html[data-theme="light"]{
   --text-muted:#6b6355;
   --text-dim:#696052;
   --accent:#e8930f;
+  --focus-ring:#8f5a08;
   --accent-ink:#241703;
   --accent-text:#8f5a08;
   --accent-soft:rgba(232,147,15,.13);
