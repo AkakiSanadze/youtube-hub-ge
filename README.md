@@ -65,7 +65,7 @@ node tests/api.smoke.js     # ცოცხალი პროქსის შე
 ```json
 {
   "v": 1,
-  "channels": [{ "id": "UC…", "title": "…", "url": "…", "group": "", "groupAt": "ISO|null", "addedAt": "ISO", "lastSeenAt": "ISO|null", "seenIds": [], "unseenIds": [] }],
+  "channels": [{ "id": "UC…", "title": "…", "url": "…", "group": "", "groupAt": "ISO|null", "addedAt": "ISO", "lastSeenAt": "ISO|null", "seenIds": [], "unseenIds": [], "overrideAt": {} }],
   "videos": { "UC…": [{ "id": "…", "title": "…", "published": "ISO", "views": 0, "thumb": "…", "duration": 319, "short": false }] },
   "saved": [{ "channelId": "UC…", "channelTitle": "…", "videoId": "…", "title": "…", "published": "ISO", "views": 0, "thumb": "…", "duration": 319, "short": false, "savedAt": "ISO" }],
   "deletedChannels": { "UC…": "ISO" },
@@ -74,7 +74,7 @@ node tests/api.smoke.js     # ცოცხალი პროქსის შე
 }
 ```
 
-ლიმიტები: არხების რაოდენობა შეუზღუდავია; ვიდეოები ინახება **ლიმიტის გარეშე** (RSS მაქს. 15-ს აბრუნებს, არხის `/videos` გვერდი — 30-ს; ახალი refresh-ები ძველს არ შლის). თუ ბრაუზერის `localStorage` (≈5 MB) გაივსება, შენახვისას აპი ავტომატურად კვეცს ძველ ქეშ-ვიდეოებს 20/არხამდე და ხელახლა წერს — არხები, ჯგუფები და Watch Later უცვლელი რჩება. Watch Later — 500 ვიდეომდე, tombstone-ები — 500-მდე. `saved`-ის ჩანაწერებსაც აქვთ `duration`/`short`. `localStorage["ytk.sync"]` (კოდი, ბოლო სინქრონიზაციის დრო) ცალკე ინახება და ექსპორტში არ ხვდება.
+ლიმიტები: არხების რაოდენობა შეუზღუდავია; ვიდეოები ინახება **ლიმიტის გარეშე** (RSS მაქს. 15-ს აბრუნებს, არხის `/videos` გვერდი — 30-ს; ახალი refresh-ები ძველს არ შლის). თუ ბრაუზერის `localStorage` (≈5 MB) გაივსება, შენახვისას აპი ავტომატურად კვეცს ძველ ქეშ-ვიდეოებს 20/არხამდე და ხელახლა წერს — არხები, ჯგუფები და Watch Later უცვლელი რჩება. Watch Later — 500 ვიდეომდე, tombstone-ები — 500-მდე, ხოლო ნანახის/გადახედვის `seenIds`/`unseenIds`/`overrideAt` ჩანაწერები — 200-მდე. `saved`-ის ჩანაწერებსაც აქვთ `duration`/`short`. `localStorage["ytk.sync"]` (კოდი, ბოლო სინქრონიზაციის დრო) ცალკე ინახება და ექსპორტში არ ხვდება.
 
 ## მალსახმობები
 
