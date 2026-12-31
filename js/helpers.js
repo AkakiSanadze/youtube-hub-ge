@@ -19,7 +19,9 @@ export function relTime(iso, nowMs = Date.now()) {
   if (!iso) return '';
   const ts = new Date(iso).getTime();
   if (!Number.isFinite(ts)) return '';
-  const diff = Math.max(0, (nowMs - ts) / 1000);
+  // მომავალი თარიღი (დაგეგმილი პრემიერა) „ახლახანს“ არ ჩაიწერება — თარიღად ჩანს.
+  if (ts > nowMs) return new Date(ts).toLocaleDateString('ka-GE');
+  const diff = (nowMs - ts) / 1000;
   if (diff < 60) return 'ახლახანს';
   if (diff < 3600) return `${Math.floor(diff / 60)} წთ`;
   if (diff < 86400) return `${Math.floor(diff / 3600)} სთ`;

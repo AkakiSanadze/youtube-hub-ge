@@ -20,6 +20,15 @@ test('relTime formats seconds, hours, days without 60m or 24h overflow', () => {
   assert.equal(H.relTime('bad', now), '');
 });
 
+test('relTime shows future premieres as their date, not as recent', () => {
+  const now = new Date('2026-12-31T12:00:00Z').getTime();
+  const got = H.relTime('2027-06-01T00:00:00Z', now);
+  assert.notEqual(got, 'ახლახანს');
+  assert.ok(got.length > 0);
+  // ზუსტი დღე-თვე უნდა ჩანდეს — Node-ის ka-GE ფორმატი „31.3.2027“ ტიპისაა
+  assert.match(got, /\d/);
+});
+
 test('createDebouncer coalesces calls and flushes immediately on now()', async () => {
   const calls = [];
   const debounced = H.createDebouncer(() => calls.push('save'), 20);
