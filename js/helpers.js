@@ -97,9 +97,14 @@ const newestPublished = (a, b) => (a.video.published < b.video.published ? 1 : a
 const mostViewed = (a, b) => (Number(b.video.views) || 0) - (Number(a.video.views) || 0);
 const longest = (a, b) => (Number(b.video.duration) || 0) - (Number(a.video.duration) || 0);
 
-function sortFilteredRows(rows, sort) {
+function sortRowsByMetric(rows, sort) {
   if (sort === 'views') return rows.sort((a, b) => mostViewed(a, b) || newestPublished(a, b));
   if (sort === 'long') return rows.sort((a, b) => longest(a, b) || newestPublished(a, b));
+  return rows;
+}
+
+function sortFilteredRows(rows, sort) {
+  if (sort === 'views' || sort === 'long') return sortRowsByMetric(rows, sort);
   return rows.sort(newestPublished);
 }
 
@@ -132,9 +137,7 @@ export function filterRows(state) {
     }
     // შენახულში ნაგულისხმევი რიგი დარჩენილი რჩება (ახლახან შენახული ზემოთ);
     // მხოლოდ არჩეული „ნახვებით“/„ხანგრძლივობა“ ცვლის მას.
-    if (state.settings.sort === 'views') return rows.sort((a, b) => mostViewed(a, b) || newestPublished(a, b));
-    if (state.settings.sort === 'long') return rows.sort((a, b) => longest(a, b) || newestPublished(a, b));
-    return rows;
+    return sortRowsByMetric(rows, state.settings.sort);
   }
 
   for (const id of S.channelIds(state)) {
@@ -160,13 +163,24 @@ export function newestUnreadPublished(state, channel) {
   return newest;
 }
 
+function unreadMetrics(state, channels) {
+  const counts = new Map();
+  const newest = new Map();
+  for (const c of channels) {
+    counts.set(c.id, S.unread(state, c.id));
+    newest.set(c.id, newestUnreadPublished(state, c));
+  }
+  return { counts, newest };
+}
+
 export function sortChannelsByUnreadCount(state, channels) {
   const list = Array.isArray(channels) ? [...channels] : [];
+  const { counts, newest } = unreadMetrics(state, list);
   return list.sort((a, b) => {
-    const diff = S.unread(state, b.id) - S.unread(state, a.id);
+    const diff = counts.get(b.id) - counts.get(a.id);
     if (diff) return diff;
-    const pa = newestUnreadPublished(state, a);
-    const pb = newestUnreadPublished(state, b);
+    const pa = newest.get(a.id);
+    const pb = newest.get(b.id);
     if (pa !== pb) return pa < pb ? 1 : -1;
     return 0;
   });
@@ -174,13 +188,14 @@ export function sortChannelsByUnreadCount(state, channels) {
 
 export function sortChannelsUnreadFirst(state, channels) {
   const list = Array.isArray(channels) ? [...channels] : [];
+  const { counts, newest } = unreadMetrics(state, list);
   return list.sort((a, b) => {
-    const ua = S.unread(state, a.id) > 0 ? 1 : 0;
-    const ub = S.unread(state, b.id) > 0 ? 1 : 0;
+    const ua = counts.get(a.id) > 0 ? 1 : 0;
+    const ub = counts.get(b.id) > 0 ? 1 : 0;
     if (ua !== ub) return ub - ua;
     if (ua) {
-      const pa = newestUnreadPublished(state, a);
-      const pb = newestUnreadPublished(state, b);
+      const pa = newest.get(a.id);
+      const pb = newest.get(b.id);
       if (pa !== pb) return pa < pb ? 1 : -1;
     }
     return 0;
