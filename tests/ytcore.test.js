@@ -65,6 +65,19 @@ test('extracts channel id from canonical link', () => {
   assert.strictEqual(extractChannelId(`<link rel="canonical" href="https://www.youtube.com/channel/${ID}">`), ID);
 });
 
+test('canonical channel link wins over an earlier unrelated channel link', () => {
+  const other = 'UCaaaaaaaaaaaaaaaaaaaaaa';
+  const html = `<a href="https://www.youtube.com/channel/${other}">other</a><link rel="canonical" href="https://www.youtube.com/channel/${ID}">`;
+  assert.strictEqual(extractChannelId(html), ID);
+});
+
+test('feed link and thumbnail URLs decode XML entities', () => {
+  const xml = '<feed><title>A</title><entry><yt:videoId>aaaaaaaaaaa</yt:videoId><title>T</title><link rel="alternate" href="https://www.youtube.com/shorts/aaaaaaaaaaa?a=1&amp;b=2"/><media:thumbnail url="https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg?a=1&amp;b=2"/></entry></feed>';
+  const item = parseFeedXml(xml).items[0];
+  assert.strictEqual(item.thumb, 'https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg?a=1&b=2');
+  assert.strictEqual(item.short, true);
+});
+
 const HTML = fs.readFileSync(path.join(__dirname, 'fixtures', 'channel.html'), 'utf8');
 
 test('relativeToIso parses English relative times', () => {
@@ -75,6 +88,7 @@ test('relativeToIso parses English relative times', () => {
   const iso1h = relativeToIso('Streamed 1 hour ago');
   assert.ok(Math.abs(now - Date.parse(iso1h) - 3600000) < 60000);
   assert.ok(Math.abs(now - Date.parse(relativeToIso('just now'))) < 60000);
+  assert.ok(Math.abs(now - Date.parse(relativeToIso('0 seconds ago'))) < 60000);
   assert.strictEqual(relativeToIso('220K views'), '');
   assert.strictEqual(relativeToIso(''), '');
   assert.strictEqual(relativeToIso('8\u00a0hours ago'), relativeToIso('8 hours ago'));
