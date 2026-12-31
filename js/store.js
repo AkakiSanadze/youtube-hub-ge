@@ -191,7 +191,11 @@ function normalizeVideos(raw, channels) {
     const seen = new Set();
     out[channelId] = list
       .map(normalizeVideo)
-      .filter((v) => v && !seen.has(v.id) && seen.add(v.id))
+      .filter((v) => {
+        if (!v || seen.has(v.id)) return false;
+        seen.add(v.id);
+        return true;
+      })
       .sort(newestFirst);
   }
   return out;
