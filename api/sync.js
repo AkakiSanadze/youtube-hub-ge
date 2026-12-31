@@ -82,6 +82,9 @@ module.exports = async function (req, res) {
     }
     return send(200, { rev: body.rev + 1 });
   } catch (e) {
+    if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+      return send(504, { error: 'UPSTREAM_TIMEOUT' });
+    }
     const detail = String((e && e.message) || e || '').slice(0, 60);
     console.error('sync upstream error:', detail);
     return send(502, { error: 'SYNC_UPSTREAM_ERROR', detail });

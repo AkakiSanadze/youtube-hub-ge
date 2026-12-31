@@ -171,6 +171,36 @@ test('api/sync PUT maps a GitHub sha conflict to 409 with the fresh remote state
   } finally { clearEnv(); }
 });
 
+test('api/sync PUT maps a generic GitHub 422 to 502 instead of a false conflict', async () => {
+  setEnv();
+  try {
+    const remote = JSON.stringify({ rev: 1, state: STATE });
+    const gh = makeGithub(remote);
+    const original = gh.fetchImpl;
+    const fetchImpl = async (url, opts = {}) => {
+      if ((opts.method || 'GET') === 'PUT') return { ok: false, status: 422, json: async () => ({ message: 'Validation Failed' }) };
+      return original(url, opts);
+    };
+    const r = await runSync(keyed('PUT', { rev: 1, state: STATE }), fetchImpl);
+    assert.equal(r.status, 502);
+    assert.equal(r.json.error, 'SYNC_UPSTREAM_ERROR');
+  } finally { clearEnv(); }
+});
+
+test('api/sync maps upstream timeouts to 504', async () => {
+  setEnv();
+  try {
+    const fetchImpl = async () => {
+      const error = new Error('timed out');
+      error.name = 'TimeoutError';
+      throw error;
+    };
+    const r = await runSync(keyed('PUT', { rev: 0, state: STATE }), fetchImpl);
+    assert.equal(r.status, 504);
+    assert.equal(r.json.error, 'UPSTREAM_TIMEOUT');
+  } finally { clearEnv(); }
+});
+
 test('api/sync validates body, size and methods', async () => {
   setEnv();
   try {
