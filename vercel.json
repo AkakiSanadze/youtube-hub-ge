@@ -20,6 +20,10 @@
     },
     { "source": "/(.*).html", "headers": [{ "key": "Cache-Control", "value": "max-age=0, must-revalidate" }] },
     { "source": "/(css|js)/(.*)", "headers": [{ "key": "Cache-Control", "value": "max-age=0, must-revalidate" }] },
-    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "max-age=0, must-revalidate" }] }
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "max-age=0, must-revalidate" }] },
+    {
+      "source": "/assets/fonts/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800, stale-while-revalidate=86400" }]
+    }
   ]
 }
