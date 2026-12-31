@@ -28,6 +28,21 @@ test('signInWithPassword posts credentials with the apikey header', async () => 
   assert.deepEqual(JSON.parse(opts.body), { email: 'a@b.c', password: 'secret' });
 });
 
+test('default cloud requests carry an abort timeout signal', async () => {
+  const original = globalThis.fetch;
+  let seen;
+  globalThis.fetch = async (url, opts = {}) => {
+    seen = opts;
+    return res(200, { access_token: 'a', refresh_token: 'r', expires_in: 3600, user: USER });
+  };
+  try {
+    await C.signInWithPassword(CFG, 'a@b.c', 'secret');
+    assert.ok(seen.signal instanceof AbortSignal);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test('auth errors surface the provider message', async () => {
   const f = mockFetch(() => res(400, { error: 'invalid_grant', error_description: 'Invalid login credentials' }));
   await assert.rejects(() => C.signInWithPassword(CFG, 'a@b.c', 'bad', f), /Invalid login credentials/);

@@ -1,5 +1,11 @@
 // js/cloud.js — Supabase Auth-ისა და PostgREST-ის მინიმალური კლიენტი.
 // დამოკიდებულებების გარეშე (fetch). ტესტები: tests/cloud.test.mjs.
+import { timeoutSignal } from './helpers.js';
+
+const CLOUD_TIMEOUT = 15000;
+function timedFetch(url, opts = {}) {
+  return fetch(url, { ...opts, signal: timeoutSignal(CLOUD_TIMEOUT) });
+}
 
 function headers(cfg, token) {
   const h = { apikey: cfg.anonKey, 'Content-Type': 'application/json' };
@@ -16,25 +22,25 @@ async function call(f, url, opts) {
   return data;
 }
 
-export function signInWithPassword(cfg, email, password, f = fetch) {
+export function signInWithPassword(cfg, email, password, f = timedFetch) {
   return call(f, `${cfg.url}/auth/v1/token?grant_type=password`, {
     method: 'POST', headers: headers(cfg), body: JSON.stringify({ email, password })
   });
 }
 
-export function signUpWithPassword(cfg, email, password, f = fetch) {
+export function signUpWithPassword(cfg, email, password, f = timedFetch) {
   return call(f, `${cfg.url}/auth/v1/signup`, {
     method: 'POST', headers: headers(cfg), body: JSON.stringify({ email, password })
   });
 }
 
-export function refreshSession(cfg, refreshToken, f = fetch) {
+export function refreshSession(cfg, refreshToken, f = timedFetch) {
   return call(f, `${cfg.url}/auth/v1/token?grant_type=refresh_token`, {
     method: 'POST', headers: headers(cfg), body: JSON.stringify({ refresh_token: refreshToken })
   });
 }
 
-export async function signOut(cfg, accessToken, f = fetch) {
+export async function signOut(cfg, accessToken, f = timedFetch) {
   await f(`${cfg.url}/auth/v1/logout`, { method: 'POST', headers: headers(cfg, accessToken) });
 }
 
@@ -59,7 +65,7 @@ export function sessionExpired(session, nowMs = Date.now()) {
   return !session || !session.expires_at || session.expires_at * 1000 < nowMs + 60000;
 }
 
-export async function fetchState(cfg, session, f = fetch) {
+export async function fetchState(cfg, session, f = timedFetch) {
   const res = await f(`${cfg.url}/rest/v1/user_state?select=rev,state&user_id=eq.${session.user.id}`, {
     headers: headers(cfg, session.access_token)
   });
@@ -69,7 +75,7 @@ export async function fetchState(cfg, session, f = fetch) {
   return rows.length ? rows[0] : null;
 }
 
-export async function insertState(cfg, session, state, f = fetch) {
+export async function insertState(cfg, session, state, f = timedFetch) {
   const res = await f(`${cfg.url}/rest/v1/user_state`, {
     method: 'POST',
     headers: { ...headers(cfg, session.access_token), Prefer: 'return=representation' },
@@ -82,7 +88,7 @@ export async function insertState(cfg, session, state, f = fetch) {
   return rows[0] || null;
 }
 
-export async function updateState(cfg, session, rev, state, f = fetch) {
+export async function updateState(cfg, session, rev, state, f = timedFetch) {
   const res = await f(`${cfg.url}/rest/v1/user_state?user_id=eq.${session.user.id}&rev=eq.${rev}`, {
     method: 'PATCH',
     headers: { ...headers(cfg, session.access_token), Prefer: 'return=representation' },
@@ -94,25 +100,20 @@ export async function updateState(cfg, session, rev, state, f = fetch) {
   return rows.length ? rows[0] : null;
 }
 
-export function getUser(cfg, accessToken, f = fetch) {
+export function getUser(cfg, accessToken, f = timedFetch) {
   return call(f, `${cfg.url}/auth/v1/user`, { headers: headers(cfg, accessToken) });
 }
 
-export function recoverPassword(cfg, email, redirectTo, f = fetch) {
+export function recoverPassword(cfg, email, redirectTo, f = timedFetch) {
   return call(f, `${cfg.url}/auth/v1/recover`, {
     method: 'POST', headers: headers(cfg), body: JSON.stringify({ email, redirect_to: redirectTo })
   });
 }
 
-export async function updatePassword(cfg, accessToken, password, f = fetch) {
-  const res = await f(`${cfg.url}/auth/v1/user`, {
+export function updatePassword(cfg, accessToken, password, f = timedFetch) {
+  return call(f, `${cfg.url}/auth/v1/user`, {
     method: 'PUT', headers: headers(cfg, accessToken), body: JSON.stringify({ password })
   });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error_description || data.msg || data.error || `HTTP_${res.status}`);
-  }
-  return data;
 }
 
 export function recoveryTokens(hash) {
