@@ -456,12 +456,10 @@ export function markSeen(state, id, iso) {
 }
 
 export function markChannelSeen(state, id, nowIso = new Date().toISOString()) {
-  const c = state.channels.find((x) => x.id === id);
-  if (!c) return;
-  const now = normalizeIso(nowIso) || new Date().toISOString();
-  const newest = (state.videos[id] || [])[0]?.published || '';
-  const target = newest && newest > now ? newest : now;
-  markSeen(state, id, target);
+  // „ყველა ნანახად“ ხურავს მხოლოდ უკვე გამოქვეყნებულს (lastSeenAt = now).
+  // მომავალში დაგეგმილი პრემიერა ახალი რჩება გამოსვლამდე და
+  // lastSeenAt-ს წინ ვერ გაიყვანს.
+  markSeen(state, id, nowIso);
 }
 
 export function toggleSeen(state, channelId, videoId, nowIso = new Date().toISOString()) {

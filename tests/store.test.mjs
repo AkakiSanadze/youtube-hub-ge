@@ -284,11 +284,15 @@ test('non-advancing markSeen preserves explicit unseen overrides', () => {
   assert.deepEqual(s.channels[0].unseenIds, ['v1']);
 });
 
-test('markChannelSeen compares normalized timestamps with the newest video', () => {
+test('markChannelSeen compares normalized timestamps and leaves later-dated videos new', () => {
   const s = fresh();
   S.addChannel(s, { id: 'UC1' });
   S.addVideos(s, 'UC1', [{ id: 'v1', published: '2026-12-10T09:00:00Z' }]);
-  S.markChannelSeen(s, 'UC1', '2026-12-10T10:00:00+04:00');
+  // 12:30+04:00 = 08:30Z — ვიდეო (09:00Z) ჯერ არ გამოსულა, ახალი რჩება
+  S.markChannelSeen(s, 'UC1', '2026-12-10T12:30:00+04:00');
+  assert.equal(S.unread(s), 1);
+  // 14:00+04:00 = 10:00Z — ვიდეო უკვე გამოსულია, იხურება
+  S.markChannelSeen(s, 'UC1', '2026-12-10T14:00:00+04:00');
   assert.equal(S.unread(s), 0);
 });
 
@@ -514,4 +518,23 @@ test('toggleSeen works for a saved video dropped from the channel cache and prun
   // შემდგომი refresh/import prune-მა saved-ვიდეოს override არ უნდა წაშალოს
   S.addVideos(s, 'UC1', []);
   assert.equal(S.isNew(s.channels[0], video), true);
+});
+
+test('markChannelSeen ignores future-dated premieres', () => {
+  const s = fresh();
+  S.addChannel(s, { id: 'UC1' });
+  S.addVideos(s, 'UC1', [
+    { id: 'premiere', published: '2027-06-01T00:00:00Z' },
+    { id: 'evening', published: '2026-12-31T20:00:00Z' }
+  ]);
+  S.markChannelSeen(s, 'UC1', '2026-12-31T15:00:00Z');
+  // lastSeenAt ვერ გასცდება „ახლავე“ მომენტს
+  assert.equal(s.channels[0].lastSeenAt, '2026-12-31T15:00:00.000Z');
+  // პრემიერა და საღამოს ვიდეო (mark-ის შემდეგ ამოსული) ახალი რჩება
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1.find((v) => v.id === 'premiere')), true);
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1.find((v) => v.id === 'evening')), true);
+  // მოგვიანებით ხელახალი mark-all საღამოს ვიდეოს ხურავს, პრემიერა მაინც ახალია
+  S.markChannelSeen(s, 'UC1', '2026-12-31T21:00:00Z');
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1.find((v) => v.id === 'evening')), false);
+  assert.equal(S.isNew(s.channels[0], s.videos.UC1.find((v) => v.id === 'premiere')), true);
 });
